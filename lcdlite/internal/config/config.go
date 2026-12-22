@@ -168,6 +168,9 @@ func merge(d, c Config) Config {
 	if c.Playlist.IntervalSec < 5 {
 		c.Playlist.IntervalSec = d.Playlist.IntervalSec
 	}
+	if c.Playlist.IDs == nil {
+		c.Playlist.IDs = []string{}
+	}
 	if c.Night.Start == "" {
 		c.Night.Start, c.Night.End, c.Night.Brightness = d.Night.Start, d.Night.End, d.Night.Brightness
 	}
