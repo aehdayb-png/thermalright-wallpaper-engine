@@ -48,8 +48,8 @@ function renderHeader(){
   const panelFPS=Number(st.fps||0).toFixed(1);
   const previewFPS=Number(st.previewFps||0).toFixed(1);
   const usbMs=Number(st.sendMs||0).toFixed(1);
-  const skipped=Number(st.droppedFrames||0);
-  $('#fps').textContent=st.connected?`LCD ${panelFPS} fps · Preview ${previewFPS} fps · USB ${usbMs} ms · skipped ${skipped}`:`Preview ${previewFPS} fps`;
+  const replaced=Number(st.queueReplacements||0);
+  $('#fps').textContent=st.connected?`LCD frames ${panelFPS} fps · Preview ${previewFPS} fps · USB ${usbMs} ms · replaced ${replaced}`:`Preview ${previewFPS} fps`;
   $('#bOff').textContent=S.config.screenOff?'Screen on':'Screen off';
   $('#build').textContent=st.building||'';
   $('#errs').textContent=[st.buildError,st.connected?'':st.lastError].filter(Boolean).join('\n');
