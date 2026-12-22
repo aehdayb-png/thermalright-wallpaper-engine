@@ -54,7 +54,7 @@ function renderHeader(){
   $('#build').textContent=st.building||'';
   $('#errs').textContent=[st.buildError,st.connected?'':st.lastError].filter(Boolean).join('\n');
   if(st.w) $('#prevwrap').style.setProperty('--ar',st.w/st.h);
-  $('#about').textContent=`LCD Lite ${S.version} · PM ${st.pm} / SUB ${st.sub}${st.ffmpeg?' · ffmpeg found':' · ffmpeg not found (needed for video)'}`;
+  $('#about').textContent=`Thermalright Wallpaper Engine ${S.version} · PM ${st.pm} / SUB ${st.sub}${st.ffmpeg?' · ffmpeg found':' · ffmpeg not found (needed for video)'}`;
 }
 
 function renderItems(){
