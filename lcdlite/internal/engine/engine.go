@@ -1,0 +1,535 @@
+// Package engine runs the device connection, keeps the panel fed and rebuilds
+// the picture whenever settings change.
+package engine
+
+import (
+	"context"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"math/rand"
+	"os"
+	"runtime"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"lcdlite/internal/config"
+	"lcdlite/internal/img"
+	"lcdlite/internal/proto"
+	"lcdlite/internal/sysinfo"
+	"lcdlite/internal/usb"
+)
+
+const Version = "1.0.0"
+
+// Status is what the UI shows.
+type Status struct {
+	Connected  bool    `json:"connected"`
+	Simulated  bool    `json:"simulated"`
+	Device     string  `json:"device"`
+	PM         int     `json:"pm"`
+	SUB        int     `json:"sub"`
+	W          int     `json:"w"`
+	H          int     `json:"h"`
+	ResKnown   bool    `json:"resKnown"`
+	Source     string  `json:"source"`
+	Building   string  `json:"building"`
+	FPS        float64 `json:"fps"`
+	Frames     int64   `json:"frames"`
+	FrameBytes int     `json:"frameBytes"`
+	FrameVer   int64   `json:"frameVer"`
+	LastError  string  `json:"lastError"`
+	BuildError string  `json:"buildError"`
+	FFmpeg     bool    `json:"ffmpeg"`
+	Version    string  `json:"version"`
+}
+
+type Engine struct {
+	Cfg      *config.Store
+	Lib      *Library
+	CacheDir string
+	Simulate bool
+	SimDir   string
+	// Opener overrides device opening (tests).
+	Opener func() (proto.Transport, error)
+
+	stats *sysinfo.Sampler
+
+	mu      sync.Mutex
+	st      Status
+	hsRaw   string
+	ctx     context.Context
+	cancel  context.CancelFunc
+	srcMu   sync.RWMutex
+	src     Source
+	srcSig  string
+	kick    chan struct{}
+	wake    chan struct{}
+	nativeW atomic.Int64
+	nativeH atomic.Int64
+
+	frame        atomic.Pointer[[]byte]
+	frameVer     atomic.Int64
+	sentTimes    []time.Time
+	lastSwap     time.Time
+	nightApplied int
+}
+
+func New(cfg *config.Store, lib *Library, cacheDir string) *Engine {
+	return &Engine{Cfg: cfg, Lib: lib, CacheDir: cacheDir, stats: sysinfo.New(),
+		kick: make(chan struct{}, 1), wake: make(chan struct{}, 1)}
+}
+
+// Start launches the background loops; Stop cancels them.
+func (e *Engine) Start() {
+	e.ctx, e.cancel = context.WithCancel(context.Background())
+	e.mu.Lock()
+	e.st.Version = Version
+	e.st.Simulated = e.Simulate
+	e.mu.Unlock()
+	go e.deviceLoop()
+	go e.builderLoop()
+	go e.scheduleLoop()
+	e.Reload()
+}
+
+func (e *Engine) Stop() {
+	if e.cancel != nil {
+		e.cancel()
+	}
+	e.stats.Stop()
+	e.srcMu.Lock()
+	if e.src != nil {
+		e.src.Close()
+		e.src = nil
+	}
+	e.srcMu.Unlock()
+}
+
+// Reload asks the builder to re-evaluate the configuration.
+func (e *Engine) Reload() {
+	select {
+	case e.kick <- struct{}{}:
+	default:
+	}
+}
+
+func (e *Engine) wakeSender() {
+	select {
+	case e.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (e *Engine) Status() Status {
+	e.mu.Lock()
+	st := e.st
+	e.mu.Unlock()
+	st.FrameVer = e.frameVer.Load()
+	st.FFmpeg = FindFFmpeg() != ""
+	// frames/sec over the last 2 seconds
+	e.mu.Lock()
+	cut := time.Now().Add(-2 * time.Second)
+	n := 0
+	for _, t := range e.sentTimes {
+		if t.After(cut) {
+			n++
+		}
+	}
+	e.mu.Unlock()
+	st.FPS = float64(n) / 2
+	return st
+}
+
+// Preview returns the JPEG currently shown.
+func (e *Engine) Preview() []byte {
+	if p := e.frame.Load(); p != nil {
+		return *p
+	}
+	return nil
+}
+
+func (e *Engine) setErr(s string) {
+	e.mu.Lock()
+	e.st.LastError = s
+	e.mu.Unlock()
+}
+
+// ---- device ------------------------------------------------------------------
+
+func (e *Engine) open() (proto.Transport, error) {
+	if e.Opener != nil {
+		return e.Opener()
+	}
+	if e.Simulate {
+		if e.SimDir != "" {
+			_ = os.MkdirAll(e.SimDir, 0o755)
+		}
+		return usb.NewSim(e.SimDir, 64, 1), nil
+	}
+	t, err := usb.Open(proto.VID, proto.PID)
+	if errors.Is(err, usb.ErrNoDevice) {
+		if list, lerr := usb.List(); lerr == nil && len(list) > 0 {
+			var parts []string
+			for _, c := range list {
+				parts = append(parts, fmt.Sprintf("%04X:%04X (%s, driver %q)", c.VID, c.PID, c.Kind, c.Driver))
+			}
+			return nil, fmt.Errorf("found %s but not the supported 87AD:70DB bulk screen. Send me the Diagnostics text", strings.Join(parts, ", "))
+		}
+		return nil, errors.New("no Thermalright screen found on USB. Check the cooler's USB cable, and close the original TRCC program")
+	}
+	return t, err
+}
+
+func (e *Engine) deviceLoop() {
+	backoff := time.Second
+	for e.ctx.Err() == nil {
+		tr, err := e.open()
+		var info proto.Info
+		if err == nil {
+			for try := 0; try < 3; try++ {
+				if info, err = proto.Handshake(tr); err == nil {
+					break
+				}
+				time.Sleep(300 * time.Millisecond)
+			}
+			if err != nil {
+				tr.Close()
+			}
+		}
+		if err != nil {
+			if msg := err.Error(); msg != e.Status().LastError {
+				Logf("device: %v", err)
+			}
+			e.setErr(err.Error())
+			e.setDisconnected()
+			if !e.sleep(backoff) {
+				return
+			}
+			if backoff < 5*time.Second {
+				backoff += time.Second
+			}
+			continue
+		}
+		backoff = time.Second
+		err = e.runSender(tr, info)
+		tr.Close()
+		e.setDisconnected()
+		if err != nil && e.ctx.Err() == nil {
+			Logf("device lost: %v", err)
+			e.setErr(err.Error())
+			if !e.sleep(1500 * time.Millisecond) {
+				return
+			}
+		}
+	}
+}
+
+func (e *Engine) sleep(d time.Duration) bool {
+	select {
+	case <-time.After(d):
+		return true
+	case <-e.ctx.Done():
+		return false
+	}
+}
+
+func (e *Engine) setDisconnected() {
+	e.mu.Lock()
+	e.st.Connected = false
+	e.mu.Unlock()
+}
+
+// resolve picks the panel size for a handshake result.
+func (e *Engine) resolve(info proto.Info) (w, h int, known bool) {
+	cfg := e.Cfg.Get()
+	if cfg.ForceRes {
+		return cfg.ResW, cfg.ResH, true
+	}
+	return proto.Resolution(info.PM, cfg.ResW, cfg.ResH)
+}
+
+func (e *Engine) runSender(tr proto.Transport, info proto.Info) error {
+	w, h, known := e.resolve(info)
+	Logf("connected: %s %s -> %dx%d (table match: %v)", tr.Describe(), info, w, h, known)
+	e.mu.Lock()
+	e.st.Connected, e.st.Device, e.st.PM, e.st.SUB = true, tr.Describe(), int(info.PM), int(info.SUB)
+	e.st.W, e.st.H, e.st.ResKnown, e.st.LastError = w, h, known, ""
+	e.hsRaw = hex.EncodeToString(info.Raw)
+	e.mu.Unlock()
+	if int64(w) != e.nativeW.Load() || int64(h) != e.nativeH.Load() {
+		e.nativeW.Store(int64(w))
+		e.nativeH.Store(int64(h))
+		e.Reload()
+	}
+	var lastPtr *byte
+	for e.ctx.Err() == nil {
+		e.srcMu.RLock()
+		src := e.src
+		e.srcMu.RUnlock()
+		var wait = 300 * time.Millisecond
+		if src != nil {
+			if sw, sh := src.Size(); sw == w && sh == h {
+				jpg, d := src.Next(time.Now())
+				if len(jpg) > 0 {
+					if err := proto.SendJPEG(tr, w, h, jpg); err != nil {
+						return err
+					}
+					e.mu.Lock()
+					e.st.Frames++
+					e.st.FrameBytes = len(jpg)
+					now := time.Now()
+					e.sentTimes = append(e.sentTimes, now)
+					if len(e.sentTimes) > 240 {
+						e.sentTimes = e.sentTimes[len(e.sentTimes)-120:]
+					}
+					e.mu.Unlock()
+					if &jpg[0] != lastPtr {
+						lastPtr = &jpg[0]
+						e.recordFrame(jpg)
+					}
+				}
+				wait = d
+				if ka := time.Duration(e.Cfg.Get().KeepaliveMs) * time.Millisecond; wait > ka {
+					wait = ka // the panel fades without fresh frames
+				}
+			}
+		}
+		select {
+		case <-time.After(wait):
+		case <-e.wake:
+		case <-e.ctx.Done():
+			return nil
+		}
+	}
+	return nil
+}
+
+func (e *Engine) recordFrame(jpg []byte) {
+	cp := jpg
+	e.frame.Store(&cp)
+	e.frameVer.Add(1)
+}
+
+// ---- building ----------------------------------------------------------------
+
+func (e *Engine) effectiveBrightness(cfg config.Config, now time.Time) int {
+	b := cfg.Brightness
+	if cfg.Night.Enabled && inWindow(now, cfg.Night.Start, cfg.Night.End) {
+		b = b * cfg.Night.Brightness / 100
+	}
+	return b
+}
+
+func inWindow(now time.Time, start, end string) bool {
+	parse := func(s string) int {
+		var h, m int
+		fmt.Sscanf(s, "%d:%d", &h, &m)
+		return h*60 + m
+	}
+	cur := now.Hour()*60 + now.Minute()
+	s, en := parse(start), parse(end)
+	if s == en {
+		return false
+	}
+	if s < en {
+		return cur >= s && cur < en
+	}
+	return cur >= s || cur < en
+}
+
+func (e *Engine) params(cfg config.Config) (Params, bool) {
+	w, h := int(e.nativeW.Load()), int(e.nativeH.Load())
+	if w == 0 || h == 0 {
+		w, h = cfg.ResW, cfg.ResH
+	}
+	p := Params{
+		W: w, H: h, Rot: cfg.Rotation,
+		Fit:        img.Fit{Mode: cfg.FitMode, Zoom: cfg.Zoom, OffX: cfg.OffX, OffY: cfg.OffY, BG: cfg.FitBG},
+		Brightness: e.effectiveBrightness(cfg, time.Now()),
+		Widgets:    cfg.Widgets, CacheDir: e.CacheDir, FPS: cfg.VideoFPS, MaxSec: cfg.VideoMaxSec,
+		Stats: e.stats.Get,
+	}
+	p.Black = cfg.ScreenOff
+	if it, ok := e.Lib.Get(cfg.Active); ok && cfg.Active != "" {
+		p.Item = &it
+		p.Path = e.Lib.Path(it)
+		if st, err := os.Stat(p.Path); err == nil {
+			p.Mtime, p.FileSize = st.ModTime().UnixNano(), st.Size()
+		}
+		if it.Kind == "gif" || it.Kind == "video" {
+			p.Widgets = nil // overlays are not baked into animated media (keeps CPU near zero)
+		}
+	}
+	return p, true
+}
+
+func (e *Engine) builderLoop() {
+	var cancel context.CancelFunc
+	for {
+		select {
+		case <-e.ctx.Done():
+			return
+		case <-e.kick:
+		}
+		// debounce slider drags
+		for settled := false; !settled; {
+			select {
+			case <-e.kick:
+			case <-time.After(200 * time.Millisecond):
+				settled = true
+			case <-e.ctx.Done():
+				return
+			}
+		}
+		cfg := e.Cfg.Get()
+		p, _ := e.params(cfg)
+		sig := p.Sig()
+		e.srcMu.RLock()
+		same := e.src != nil && sig == e.srcSig
+		e.srcMu.RUnlock()
+		if same {
+			continue
+		}
+		needGPU := false
+		hasWidgets := len(p.Widgets) > 0
+		for _, w := range p.Widgets {
+			if w.Kind == "gpu" || w.Kind == "gputemp" {
+				needGPU = true
+			}
+		}
+		if hasWidgets {
+			e.stats.Start(needGPU)
+		} else {
+			e.stats.Stop()
+		}
+		if cancel != nil {
+			cancel()
+		}
+		ctx, c := context.WithCancel(e.ctx)
+		cancel = c
+		go e.buildAndSwap(ctx, p, sig)
+	}
+}
+
+func (e *Engine) buildAndSwap(ctx context.Context, p Params, sig string) {
+	set := func(s string) {
+		e.mu.Lock()
+		e.st.Building = s
+		e.mu.Unlock()
+	}
+	p.Progress = func(s string) {
+		if ctx.Err() == nil {
+			set(s)
+		}
+	}
+	if p.Item != nil && (p.Item.Kind == "gif" || p.Item.Kind == "video") {
+		set("Preparing " + p.Item.Name + "…")
+	}
+	t0 := time.Now()
+	src, err := Build(ctx, p)
+	if ctx.Err() != nil {
+		if src != nil {
+			src.Close()
+		}
+		return
+	}
+	set("")
+	if err != nil {
+		Logf("build failed: %v", err)
+		e.mu.Lock()
+		e.st.BuildError = err.Error()
+		e.mu.Unlock()
+		return
+	}
+	Logf("built %s source in %v", src.Kind(), time.Since(t0).Round(time.Millisecond))
+	e.mu.Lock()
+	e.st.BuildError, e.st.Source = "", src.Kind()
+	e.mu.Unlock()
+	e.srcMu.Lock()
+	old := e.src
+	e.src, e.srcSig = src, sig
+	e.srcMu.Unlock()
+	if old != nil {
+		old.Close()
+	}
+	// show the new picture in the preview even without a device, then wake the sender
+	if jpg, _ := src.Next(time.Now()); len(jpg) > 0 {
+		e.recordFrame(jpg)
+	}
+	e.wakeSender()
+}
+
+// scheduleLoop handles the playlist and night dimming.
+func (e *Engine) scheduleLoop() {
+	t := time.NewTicker(5 * time.Second)
+	defer t.Stop()
+	e.lastSwap = time.Now()
+	for {
+		select {
+		case <-e.ctx.Done():
+			return
+		case <-t.C:
+		}
+		cfg := e.Cfg.Get()
+		if b := e.effectiveBrightness(cfg, time.Now()); b != e.nightApplied {
+			e.nightApplied = b
+			e.Reload()
+		}
+		pl := cfg.Playlist
+		if pl.Enabled && len(pl.IDs) > 0 && time.Since(e.lastSwap) >= time.Duration(pl.IntervalSec)*time.Second {
+			e.lastSwap = time.Now()
+			next := pl.IDs[0]
+			if pl.Shuffle {
+				next = pl.IDs[rand.Intn(len(pl.IDs))]
+			} else {
+				for i, id := range pl.IDs {
+					if id == cfg.Active {
+						next = pl.IDs[(i+1)%len(pl.IDs)]
+						break
+					}
+				}
+			}
+			if next != cfg.Active {
+				_ = e.Cfg.Update(func(c *config.Config) { c.Active = next })
+				e.Reload()
+			}
+		}
+	}
+}
+
+// ResetPlaylistTimer restarts the interval after a manual change.
+func (e *Engine) ResetPlaylistTimer() { e.lastSwap = time.Now() }
+
+// ---- diagnostics ----------------------------------------------------------------
+
+func (e *Engine) Diagnostics() string {
+	var b strings.Builder
+	st := e.Status()
+	cfg := e.Cfg.Get()
+	fmt.Fprintf(&b, "LCD Lite %s on %s/%s, Go %s\n", Version, runtime.GOOS, runtime.GOARCH, runtime.Version())
+	fmt.Fprintf(&b, "connected=%v simulated=%v device=%q\nPM=%d SUB=%d panel=%dx%d tableMatch=%v\n", st.Connected, st.Simulated, st.Device, st.PM, st.SUB, st.W, st.H, st.ResKnown)
+	e.mu.Lock()
+	fmt.Fprintf(&b, "handshake[0:64]=%s\n", e.hsRaw)
+	e.mu.Unlock()
+	fmt.Fprintf(&b, "source=%s frames=%d lastFrameBytes=%d lastError=%q buildError=%q ffmpeg=%v\n", st.Source, st.Frames, st.FrameBytes, st.LastError, st.BuildError, st.FFmpeg)
+	fmt.Fprintf(&b, "settings: fit=%s zoom=%.2f rot=%d bright=%d keepaliveMs=%d res=%dx%d force=%v\n", cfg.FitMode, cfg.Zoom, cfg.Rotation, cfg.Brightness, cfg.KeepaliveMs, cfg.ResW, cfg.ResH, cfg.ForceRes)
+	if !e.Simulate {
+		list, err := usb.List()
+		if err != nil {
+			fmt.Fprintf(&b, "usb list error: %v\n", err)
+		}
+		if len(list) == 0 {
+			b.WriteString("USB: no known Thermalright LCD ids present\n")
+		}
+		for _, c := range list {
+			fmt.Fprintf(&b, "USB: %04X:%04X %s driver=%q path=%v instance=%s\n", c.VID, c.PID, c.Kind, c.Driver, c.Path != "", c.InstanceID)
+		}
+	}
+	b.WriteString("--- log ---\n")
+	b.WriteString(RecentLog(40))
+	b.WriteString("\n")
+	return b.String()
+}
