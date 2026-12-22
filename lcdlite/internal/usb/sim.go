@@ -65,6 +65,13 @@ func (s *Sim) Write(p []byte) error {
 	return nil
 }
 
+// LastFrameInfo returns the last complete frame dimensions and payload size safely.
+func (s *Sim) LastFrameInfo() (w, h, size int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.LastW, s.LastH, s.LastSize
+}
+
 func (s *Sim) WriteZLP() error { return nil }
 
 func (s *Sim) Read(p []byte) (int, error) {

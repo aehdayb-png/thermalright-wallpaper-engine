@@ -41,6 +41,13 @@ type Night struct {
 	Brightness int    `json:"brightness"`
 }
 
+type RGBSync struct {
+	Enabled bool `json:"enabled"`
+	Address string `json:"address"`
+	Selected []string `json:"selected"`
+	UpdateMs int `json:"updateMs"`
+}
+
 type Config struct {
 	Token       string   `json:"token"`
 	Port        int      `json:"port"`
@@ -63,6 +70,7 @@ type Config struct {
 	VideoFPS    int      `json:"videoFps"`
 	VideoMaxSec int      `json:"videoMaxSec"`
 	OpenUI      bool     `json:"openUi"` // open the control page on start
+	RGB         RGBSync  `json:"rgb"`
 }
 
 func Default() Config {
@@ -74,6 +82,7 @@ func Default() Config {
 		Night:    Night{Start: "23:00", End: "07:00", Brightness: 25},
 		Playlist: Playlist{IDs: []string{}, IntervalSec: 300},
 		OpenUI:   true,
+		RGB: RGBSync{Address: "127.0.0.1:6742", Selected: []string{}, UpdateMs: 1200},
 		Widgets: []Widget{
 			{ID: "clock", Kind: "clock", Format: "15:04", X: 0.5, Y: 0.40, Align: "center", Size: 22, Color: "#FFFFFF", Shadow: true},
 			{ID: "date", Kind: "date", Format: "Monday, 2 January", X: 0.5, Y: 0.68, Align: "center", Size: 7, Color: "#DDDDDD", Shadow: true},
@@ -168,6 +177,10 @@ func merge(d, c Config) Config {
 	if c.Playlist.IntervalSec < 5 {
 		c.Playlist.IntervalSec = d.Playlist.IntervalSec
 	}
+	if c.RGB.Address == "" { c.RGB.Address = d.RGB.Address }
+	if c.RGB.UpdateMs < 500 { c.RGB.UpdateMs = d.RGB.UpdateMs }
+	if c.RGB.UpdateMs > 5000 { c.RGB.UpdateMs = 5000 }
+	if c.RGB.Selected == nil { c.RGB.Selected = []string{} }
 	if c.Playlist.IDs == nil {
 		c.Playlist.IDs = []string{}
 	}
@@ -186,7 +199,18 @@ func (s *Store) Get() Config {
 	c := s.c
 	c.Widgets = append([]Widget(nil), s.c.Widgets...)
 	c.Playlist.IDs = append([]string{}, s.c.Playlist.IDs...)
+	c.RGB.Selected = append([]string{}, s.c.RGB.Selected...)
 	return c
+}
+
+// GetRGB returns only RGB settings so the optional worker avoids copying
+// unrelated widget and playlist configuration on each low-rate poll.
+func (s *Store) GetRGB() RGBSync {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	rgb := s.c.RGB
+	rgb.Selected = append([]string{}, s.c.RGB.Selected...)
+	return rgb
 }
 
 // Update applies fn and persists.

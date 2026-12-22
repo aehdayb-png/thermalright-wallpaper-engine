@@ -114,3 +114,36 @@ func TestOpenKeepsMultipleCorruptConfigBackups(t *testing.T) {
 		t.Fatalf("second corrupt backup missing: %v", err)
 	}
 }
+
+func TestRGBSyncDefaultsToDisabledAndConservativeRate(t *testing.T) {
+	c:=Default()
+	if c.RGB.Enabled { t.Fatal("RGB sync must be opt-in") }
+	if c.RGB.UpdateMs!=1200 { t.Fatalf("RGB update interval=%d, want 1200ms",c.RGB.UpdateMs) }
+	if c.RGB.Selected==nil || len(c.RGB.Selected)!=0 { t.Fatalf("selected devices=%#v, want empty initialized slice",c.RGB.Selected) }
+}
+
+func TestLegacyConfigReceivesRGBDefaults(t *testing.T) {
+	dir:=t.TempDir()
+	if err:=os.WriteFile(filepath.Join(dir,"config.json"),[]byte(`{"brightness":80}`),0o600);err!=nil{t.Fatal(err)}
+	store,err:=Open(dir);if err!=nil{t.Fatal(err)}
+	got:=store.Get().RGB
+	if got.Enabled || got.UpdateMs!=1200 || got.Address!="127.0.0.1:6742" {
+		t.Fatalf("unexpected RGB defaults: %+v",got)
+	}
+}
+
+func TestGetCopiesRGBDeviceSelection(t *testing.T) {
+	store,err:=Open(t.TempDir());if err!=nil{t.Fatal(err)}
+	if err:=store.Update(func(c *Config){c.RGB.Selected=[]string{"board"}});err!=nil{t.Fatal(err)}
+	got:=store.Get()
+	got.RGB.Selected[0]="changed"
+	if store.Get().RGB.Selected[0]!="board"{t.Fatal("Get returned the mutable RGB selection slice")}
+}
+
+func TestGetRGBCopiesOnlyItsSelection(t *testing.T) {
+	store,err:=Open(t.TempDir());if err!=nil{t.Fatal(err)}
+	if err:=store.Update(func(c *Config){c.RGB.Selected=[]string{"ram"}});err!=nil{t.Fatal(err)}
+	got:=store.GetRGB()
+	got.Selected[0]="changed"
+	if store.GetRGB().Selected[0]!="ram"{t.Fatal("GetRGB returned mutable selection storage")}
+}
