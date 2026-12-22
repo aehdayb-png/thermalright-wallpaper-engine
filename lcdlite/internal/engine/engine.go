@@ -814,6 +814,7 @@ func (e *Engine) Diagnostics() string {
 	e.mu.Unlock()
 	fmt.Fprintf(&b, "source=%s frames=%d lastFrameBytes=%d lastError=%q buildError=%q ffmpeg=%v\n", st.Source, st.Frames, st.FrameBytes, st.LastError, st.BuildError, st.FFmpeg)
 	fmt.Fprintf(&b, "performance: mediaFPS=%.1f previewFPS=%.1f avgUSBWriteMs=%.2f queueReplacements=%d mediaFrames=%d usbWrites=%d keepalives=%d\n", st.FPS, st.PreviewFPS, st.SendMs, st.QueueReplacements, st.MediaFrames, st.Frames, st.Keepalives)
+	fmt.Fprintf(&b, "rotation: enabled=%v active=%v selected=%d interval=%ds remaining=%ds\n", st.RotationEnabled, st.RotationActive, st.RotationCount, st.RotationIntervalSec, st.RotationRemainingSec)
 	fmt.Fprintf(&b, "settings: fit=%s zoom=%.2f rot=%d bright=%d keepaliveMs=%d res=%dx%d force=%v\n", cfg.FitMode, cfg.Zoom, cfg.Rotation, cfg.Brightness, cfg.KeepaliveMs, cfg.ResW, cfg.ResH, cfg.ForceRes)
 	if !e.Simulate {
 		list, err := usb.List()
