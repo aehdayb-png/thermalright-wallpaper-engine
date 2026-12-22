@@ -238,6 +238,40 @@ func TestPreviewFrameVersionsStayMonotonic(t *testing.T) {
 	}
 }
 
+func TestLibraryRenameAndDeletePersist(t *testing.T) {
+	dir := t.TempDir()
+	lib, err := OpenLibrary(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	item, err := lib.Add("sample.png", bytes.NewReader(gradientPNG(80, 45)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := lib.Rename(item.ID, "Renamed sample"); err != nil {
+		t.Fatal(err)
+	}
+
+	reopened, err := OpenLibrary(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := reopened.List()
+	if len(items) != 1 || items[0].Name != "Renamed sample" {
+		t.Fatalf("rename was not persisted: %+v", items)
+	}
+	if err := reopened.Delete(item.ID); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err = OpenLibrary(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := len(reopened.List()); got != 0 {
+		t.Fatalf("delete was not persisted, library still has %d item(s)", got)
+	}
+}
+
 func TestGIFFrameDurationPreservesShortDelays(t *testing.T) {
 	cases := []struct {
 		delay int
