@@ -2,6 +2,7 @@ package rgb
 
 import (
 	"encoding/binary"
+	"fmt"
 	"net"
 	"io"
 	"testing"
@@ -80,4 +81,26 @@ func TestSetColorUsesOpenRGBByteOrderAndPacketLength(t *testing.T) {
 	if got:=binary.LittleEndian.Uint32(data[:4]);got!=uint32(len(data)){t.Fatalf("packet length field=%d, actual=%d",got,len(data))}
 	if got:=binary.LittleEndian.Uint32(data[6:10]);got!=0x00332211 {t.Fatalf("RGB packed value=%08x",got)}
 	if err:=<-done;err!=nil {t.Fatal(err)}
+}
+
+func TestPingReadsOpenRGBDeviceCount(t *testing.T) {
+	clientConn, serverConn := net.Pipe()
+	defer clientConn.Close()
+	defer serverConn.Close()
+	c := &Client{conn: clientConn}
+	serverErr:=make(chan error,1)
+	go func(){
+		h:=make([]byte,16)
+		if _,err:=io.ReadFull(serverConn,h);err!=nil{serverErr<-err;return}
+		if binary.LittleEndian.Uint32(h[8:12])!=packetCount{serverErr<-fmt.Errorf("request kind=%d",binary.LittleEndian.Uint32(h[8:12]));return}
+		reply:=make([]byte,16)
+		copy(reply,"ORGB")
+		binary.LittleEndian.PutUint32(reply[8:12],packetCount)
+		binary.LittleEndian.PutUint32(reply[12:16],4)
+		if err:=writeAll(serverConn,reply);err!=nil{serverErr<-err;return}
+		if err:=writeAll(serverConn,[]byte{2,0,0,0});err!=nil{serverErr<-err;return}
+		serverErr<-nil
+	}()
+	if err:=c.Ping();err!=nil{t.Fatal(err)}
+	if err:=<-serverErr;err!=nil{t.Fatal(err)}
 }
