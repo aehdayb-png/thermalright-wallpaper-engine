@@ -44,13 +44,16 @@ type Client struct {
 	conn net.Conn
 	protocol uint32
 	devices []Device
+	customMode map[uint32]bool
 }
 
 func Connect(address string) (*Client, error) {
 	if strings.TrimSpace(address)=="" { address=defaultAddress }
+	host, _, splitErr := net.SplitHostPort(address)
+	if splitErr != nil || (host != "127.0.0.1" && host != "localhost") { return nil, errors.New("OpenRGB SDK must use the local computer (127.0.0.1)") }
 	conn, err := net.DialTimeout("tcp", address, 1200*time.Millisecond)
 	if err != nil { return nil, fmt.Errorf("OpenRGB SDK is not reachable at %s: %w", address, err) }
-	c:=&Client{conn:conn}
+	c:=&Client{conn:conn, customMode:make(map[uint32]bool)}
 	fail:=func(err error)(*Client,error){ conn.Close(); return nil,err }
 	_ = conn.SetDeadline(time.Now().Add(3*time.Second))
 	if err=c.write(0,packetClientName,append([]byte("Thermalright Wallpaper Engine"),0)); err!=nil{return fail(err)}
@@ -74,6 +77,7 @@ func Connect(address string) (*Client, error) {
 
 func (c *Client) Close() error { if c==nil||c.conn==nil{return nil}; return c.conn.Close() }
 func (c *Client) Devices() []Device { return append([]Device(nil),c.devices...) }
+func (d Device) Key() string { return d.Vendor + "|" + d.Name + "|" + d.Description }
 
 func (c *Client) write(device,kind uint32,data []byte) error {
 	if len(data)>maxPacketSize{return errors.New("OpenRGB packet too large")}
@@ -173,7 +177,7 @@ func parseDevice(id uint32,b []byte,protocol uint32)(Device,error){
 // It deliberately does not resize zones or alter device configuration.
 func (c *Client) SetColor(deviceID uint32, zoneID int, ledCount int, red,green,blue uint8) error {
 	if ledCount<1||ledCount>65535{return fmt.Errorf("invalid LED count %d",ledCount)}
-	if err:=c.write(deviceID,packetCustomMode,nil);err!=nil{return err}
+	if !c.customMode[deviceID] { if err:=c.write(deviceID,packetCustomMode,nil);err!=nil{return err}; c.customMode[deviceID]=true }
 	color:=uint32(red)<<16|uint32(green)<<8|uint32(blue)
 	var data []byte
 	if zoneID>=0{
