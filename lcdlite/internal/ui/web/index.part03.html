@@ -45,7 +45,11 @@ function renderHeader(){
   p.textContent=st.connected?(st.simulated?'Simulated screen':'Screen connected'):'Screen not found';
   p.className='pill '+(st.connected?'ok':'bad');
   $('#res').textContent=st.w?`${st.w}×${st.h}${st.resKnown?'':' (assumed)'}`:'';
-  $('#fps').textContent=st.connected?`${st.fps.toFixed(1)} frames/s`:'';
+  const panelFPS=Number(st.fps||0).toFixed(1);
+  const previewFPS=Number(st.previewFps||0).toFixed(1);
+  const usbMs=Number(st.sendMs||0).toFixed(1);
+  const skipped=Number(st.droppedFrames||0);
+  $('#fps').textContent=st.connected?`LCD ${panelFPS} fps · Preview ${previewFPS} fps · USB ${usbMs} ms · skipped ${skipped}`:`Preview ${previewFPS} fps`;
   $('#bOff').textContent=S.config.screenOff?'Screen on':'Screen off';
   $('#build').textContent=st.building||'';
   $('#errs').textContent=[st.buildError,st.connected?'':st.lastError].filter(Boolean).join('\n');
