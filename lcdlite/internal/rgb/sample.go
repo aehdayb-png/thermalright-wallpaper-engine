@@ -2,6 +2,7 @@ package rgb
 
 import (
 	"bytes"
+	"errors"
 	"image/jpeg"
 )
 
@@ -16,7 +17,7 @@ func SampleJPEG(data []byte) (uint8, uint8, uint8, error) {
 	bounds := img.Bounds()
 	w, h := bounds.Dx(), bounds.Dy()
 	if w == 0 || h == 0 {
-		return 0, 0, 0, jpeg.ErrFormat
+		return 0, 0, 0, errors.New("empty JPEG frame")
 	}
 	const cols, rows = 32, 18
 	type bucket struct {
