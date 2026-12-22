@@ -127,6 +127,20 @@ func (s *seqWriter) commit() error {
 	return os.WriteFile(s.idxTmp, b, 0o644) // index written last: its presence means "complete"
 }
 
+// gifFrameDuration converts the GIF delay unit (1/100 s) to playback time.
+// A zero delay is treated as the common 100 ms default; non-zero delays are
+// preserved down to the format's 10 ms granularity.
+func gifFrameDuration(delay int) time.Duration {
+	if delay <= 0 {
+		return 100 * time.Millisecond
+	}
+	d := time.Duration(delay) * 10 * time.Millisecond
+	if d < 10*time.Millisecond {
+		d = 10 * time.Millisecond
+	}
+	return d
+}
+
 func buildGIF(ctx context.Context, p Params) (Source, error) {
 	key := p.cacheKey()
 	if s, ok := openSeq(p.CacheDir, key, "gif"); ok {
@@ -196,16 +210,11 @@ func buildGIF(ctx context.Context, p Params) (Source, error) {
 			sw.abort()
 			return nil, errs[i]
 		}
-		d := 100
+		delay := 0
 		if i < len(g.Delay) {
-			d = g.Delay[i] * 10
+			delay = g.Delay[i]
 		}
-		if d <= 10 {
-			d = 100
-		}
-		if d < 20 {
-			d = 20
-		}
+		d := int(gifFrameDuration(delay) / time.Millisecond)
 		if err := sw.add(out[i], d); err != nil {
 			sw.abort()
 			return nil, err
