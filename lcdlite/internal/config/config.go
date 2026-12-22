@@ -72,7 +72,7 @@ func Default() Config {
 		Token: hex.EncodeToString(b), Port: 8765, FitMode: "fill", Zoom: 1, FitBG: "blur",
 		Brightness: 100, KeepaliveMs: 1000, ResW: 2400, ResH: 1080, VideoFPS: 24, VideoMaxSec: 60,
 		Night:    Night{Start: "23:00", End: "07:00", Brightness: 25},
-		Playlist: Playlist{IntervalSec: 300},
+		Playlist: Playlist{IDs: []string{}, IntervalSec: 300},
 		OpenUI:   true,
 		Widgets: []Widget{
 			{ID: "clock", Kind: "clock", Format: "15:04", X: 0.5, Y: 0.40, Align: "center", Size: 22, Color: "#FFFFFF", Shadow: true},
