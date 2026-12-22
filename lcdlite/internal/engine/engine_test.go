@@ -184,6 +184,7 @@ func TestPlaylistRotationAdvancesAndReportsCountdown(t *testing.T) {
 	out := t.TempDir()
 	sim := usb.NewSim(out, 99, 1)
 	v := newEnv(t, func() (proto.Transport, error) { return sim, nil })
+	waitFor(t, time.Second, "playlist scheduler startup", func() bool { return v.e.lastSwap.Load() != 0 })
 	first, err := v.lib.Add("first.png", bytes.NewReader(gradientPNG(80, 45)))
 	if err != nil { t.Fatal(err) }
 	second, err := v.lib.Add("second.png", bytes.NewReader(gradientPNG(80, 45)))
