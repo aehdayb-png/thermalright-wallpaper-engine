@@ -24,6 +24,9 @@ The tested panel displayed correctly with engine rotation set to 180°. The app 
 - Clock, date and system-stat widgets.
 - Automatic playlists and night dimming.
 - Live browser preview that streams each rendered frame instead of polling once per second.
+- Independent media frame timing and USB sending, with stale-frame dropping instead of playback backlog.
+- Sequence playback reuses JPEG buffers to reduce per-frame allocation and garbage-collection pressure.
+- Separate preview/panel FPS, USB write-time and skipped-frame diagnostics.
 - Wallpaper library search and rename controls.
 
 ## Source, builds and releases
