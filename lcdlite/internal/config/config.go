@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+
+	"lcdlite/internal/persist"
 )
 
 type Widget struct {
@@ -159,22 +161,24 @@ func (s *Store) Get() Config {
 // Update applies fn and persists.
 func (s *Store) Update(fn func(*Config)) error {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	fn(&s.c)
 	s.c = merge(Default(), s.c)
-	s.mu.Unlock()
-	return s.save()
+	// Keep the lock through persistence so concurrent updates cannot race
+	// while replacing the same config file.
+	return s.saveLocked()
 }
 
 func (s *Store) save() error {
 	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.saveLocked()
+}
+
+func (s *Store) saveLocked() error {
 	b, err := json.MarshalIndent(s.c, "", "  ")
-	s.mu.RUnlock()
 	if err != nil {
 		return err
 	}
-	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, s.path)
+	return persist.Write(s.path, b, 0o600)
 }
