@@ -180,6 +180,35 @@ func TestRotationBrightnessGIF(t *testing.T) {
 	}
 }
 
+func TestPlaylistRotationAdvancesAndReportsCountdown(t *testing.T) {
+	out := t.TempDir()
+	sim := usb.NewSim(out, 99, 1)
+	v := newEnv(t, func() (proto.Transport, error) { return sim, nil })
+	waitFor(t, time.Second, "playlist scheduler startup", func() bool { return v.e.lastSwap.Load() != 0 })
+	first, err := v.lib.Add("first.png", bytes.NewReader(gradientPNG(80, 45)))
+	if err != nil { t.Fatal(err) }
+	second, err := v.lib.Add("second.png", bytes.NewReader(gradientPNG(80, 45)))
+	if err != nil { t.Fatal(err) }
+	if err := v.cfg.Update(func(c *config.Config) {
+		c.Active = first.ID
+		c.Playlist.Enabled = true
+		c.Playlist.IntervalSec = 5
+		c.Playlist.IDs = []string{first.ID, second.ID}
+	}); err != nil { t.Fatal(err) }
+	v.e.ResetPlaylistTimer()
+	v.e.lastSwap.Store(time.Now().Add(-6 * time.Second).UnixNano())
+	waitFor(t, 3*time.Second, "automatic playlist advance", func() bool {
+		return v.cfg.Get().Active == second.ID
+	})
+	st := v.e.Status()
+	if !st.RotationEnabled || !st.RotationActive || st.RotationCount != 2 {
+		t.Fatalf("rotation status does not report active playlist: %+v", st)
+	}
+	if st.RotationIntervalSec != 5 || st.RotationRemainingSec > 5 {
+		t.Fatalf("unexpected rotation countdown: %+v", st)
+	}
+}
+
 func TestNightWindow(t *testing.T) {
 	at := func(h, m int) time.Time { return time.Date(2026, 1, 1, h, m, 0, 0, time.UTC) }
 	if !inWindow(at(23, 30), "23:00", "07:00") || !inWindow(at(3, 0), "23:00", "07:00") || inWindow(at(12, 0), "23:00", "07:00") {

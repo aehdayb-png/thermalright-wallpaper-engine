@@ -72,7 +72,7 @@ func Default() Config {
 		Token: hex.EncodeToString(b), Port: 8765, FitMode: "fill", Zoom: 1, FitBG: "blur",
 		Brightness: 100, KeepaliveMs: 1000, ResW: 2400, ResH: 1080, VideoFPS: 24, VideoMaxSec: 60,
 		Night:    Night{Start: "23:00", End: "07:00", Brightness: 25},
-		Playlist: Playlist{IntervalSec: 300},
+		Playlist: Playlist{IDs: []string{}, IntervalSec: 300},
 		OpenUI:   true,
 		Widgets: []Widget{
 			{ID: "clock", Kind: "clock", Format: "15:04", X: 0.5, Y: 0.40, Align: "center", Size: 22, Color: "#FFFFFF", Shadow: true},
@@ -168,6 +168,9 @@ func merge(d, c Config) Config {
 	if c.Playlist.IntervalSec < 5 {
 		c.Playlist.IntervalSec = d.Playlist.IntervalSec
 	}
+	if c.Playlist.IDs == nil {
+		c.Playlist.IDs = []string{}
+	}
 	if c.Night.Start == "" {
 		c.Night.Start, c.Night.End, c.Night.Brightness = d.Night.Start, d.Night.End, d.Night.Brightness
 	}
@@ -182,7 +185,7 @@ func (s *Store) Get() Config {
 	defer s.mu.RUnlock()
 	c := s.c
 	c.Widgets = append([]Widget(nil), s.c.Widgets...)
-	c.Playlist.IDs = append([]string(nil), s.c.Playlist.IDs...)
+	c.Playlist.IDs = append([]string{}, s.c.Playlist.IDs...)
 	return c
 }
 

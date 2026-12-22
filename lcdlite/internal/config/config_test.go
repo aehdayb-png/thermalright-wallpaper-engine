@@ -53,6 +53,27 @@ func TestConcurrentUpdatesPersistValidJSON(t *testing.T) {
 	}
 }
 
+func TestDefaultPlaylistIDsIsInitialized(t *testing.T) {
+	if ids := Default().Playlist.IDs; ids == nil || len(ids) != 0 {
+		t.Fatalf("default playlist IDs = %#v, want an empty non-nil slice", ids)
+	}
+}
+
+func TestOpenInitializesPlaylistIDs(t *testing.T) {
+	dir := t.TempDir()
+	legacy := []byte(`{"playlist":{"enabled":false,"intervalSec":300}}`)
+	if err := os.WriteFile(filepath.Join(dir, "config.json"), legacy, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ids := store.Get().Playlist.IDs; ids == nil || len(ids) != 0 {
+		t.Fatalf("playlist IDs = %#v, want an empty non-nil slice", ids)
+	}
+}
+
 func TestOpenPreservesCorruptConfig(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.json")

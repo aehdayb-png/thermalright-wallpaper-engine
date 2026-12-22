@@ -11,7 +11,6 @@ import (
 	"image/gif"
 	"os"
 	"path/filepath"
-	"sync"
 	"time"
 	"lcdlite/internal/img"
 )
@@ -97,11 +96,11 @@ func newSeqWriter(cacheDir, key string, w, h int) (*seqWriter, error) {
 	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
 		return nil, err
 	}
-	tmp := filepath.Join(cacheDir, key+".seq.tmp")
-	f, err := os.Create(tmp)
+	f, err := os.CreateTemp(cacheDir, key+".seq-*.tmp")
 	if err != nil {
 		return nil, err
 	}
+	tmp := f.Name()
 	return &seqWriter{f: f, tmp: tmp, final: filepath.Join(cacheDir, key+".seq"), idxTmp: filepath.Join(cacheDir, key+".json"), idx: seqIndex{W: w, H: h}}, nil
 }
 
@@ -159,17 +158,25 @@ func buildGIF(ctx context.Context, p Params) (Source, error) {
 	if cw == 0 || ch == 0 {
 		cw, ch = g.Image[0].Bounds().Dx(), g.Image[0].Bounds().Dy()
 	}
+	const maxGIFFrames = 1200
+	const maxGIFCanvasPixels = int64(24_000_000)
+	if len(g.Image) > maxGIFFrames {
+		return nil, fmt.Errorf("GIF has too many frames (%d; limit %d)", len(g.Image), maxGIFFrames)
+	}
+	if int64(cw)*int64(ch) > maxGIFCanvasPixels {
+		return nil, fmt.Errorf("GIF canvas is too large (%dx%d)", cw, ch)
+	}
 	lw, lh := p.logical()
 	canvas := image.NewRGBA(image.Rect(0, 0, cw, ch))
 	draw.Draw(canvas, canvas.Bounds(), image.NewUniform(color.Black), image.Point{}, draw.Src)
-	n := len(g.Image)
-	out := make([][]byte, n)
-	errs := make([]error, n)
-	sem := make(chan struct{}, 2)
-	var wg sync.WaitGroup
+	sw, err := newSeqWriter(p.CacheDir, key, p.W, p.H)
+	if err != nil {
+		return nil, err
+	}
 	for i, fr := range g.Image {
-		if ctx.Err() != nil {
-			break
+		if err := ctx.Err(); err != nil {
+			sw.abort()
+			return nil, err
 		}
 		var prev *image.RGBA
 		if i < len(g.Disposal) && g.Disposal[i] == gif.DisposalPrevious {
@@ -187,38 +194,22 @@ func buildGIF(ctx context.Context, p Params) (Source, error) {
 				}
 			}
 		}
-		sem <- struct{}{}
-		wg.Add(1)
-		go func(i int, snap *image.RGBA) {
-			defer wg.Done()
-			defer func() { <-sem }()
-			base := img.Compose(snap, lw, lh, p.Fit)
-			out[i], errs[i] = finalize(base, p)
-		}(i, snap)
-		p.progress(fmt.Sprintf("Encoding GIF %d/%d", i+1, n))
-	}
-	wg.Wait()
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	sw, err := newSeqWriter(p.CacheDir, key, p.W, p.H)
-	if err != nil {
-		return nil, err
-	}
-	for i := range out {
-		if errs[i] != nil {
+		base := img.Compose(snap, lw, lh, p.Fit)
+		jpg, err := finalize(base, p)
+		if err != nil {
 			sw.abort()
-			return nil, errs[i]
+			return nil, err
 		}
 		delay := 0
 		if i < len(g.Delay) {
 			delay = g.Delay[i]
 		}
 		d := int(gifFrameDuration(delay) / time.Millisecond)
-		if err := sw.add(out[i], d); err != nil {
+		if err := sw.add(jpg, d); err != nil {
 			sw.abort()
 			return nil, err
 		}
+		p.progress(fmt.Sprintf("Encoding GIF %d/%d", i+1, len(g.Image)))
 	}
 	if err := sw.commit(); err != nil {
 		return nil, err

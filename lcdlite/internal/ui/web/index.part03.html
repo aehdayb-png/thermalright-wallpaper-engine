@@ -42,6 +42,36 @@ function setup(){
 
 function renderHeader(){
   const st=S.status, p=$('#conn');
+  const rotation=$('#rotationStatus');
+  const rotationPill=$('#rotationPill');
+  if(rotationPill){
+    rotationPill.textContent=st.rotationActive?(st.connected?'Rotation ON':'Rotation READY'):(st.rotationEnabled?'Rotation waiting':'Rotation OFF');
+    rotationPill.className='pill '+(st.rotationActive&&st.connected?'rotation-live':(st.rotationActive||st.rotationEnabled)?'rotation-wait':'');
+  }
+  if(rotation){
+    const count=Number(st.rotationCount||0), enabled=!!st.rotationEnabled, running=!!st.rotationActive;
+    rotation.className='rotation-card'+(running&&st.connected?' running':(running||enabled)?' waiting':'');
+    if(running){
+      $('#rotationTitle').textContent=st.connected?'Rotation is running':'Rotation scheduled · screen disconnected';
+      const sec=Math.max(0,Number(st.rotationRemainingSec||0));
+      $('#rotationCountdown').textContent='Next change in '+(sec>=60?Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0'):sec+'s');
+      const interval=Number(st.rotationIntervalSec||0);
+      const every=interval>=60?(interval/60)+' min':interval+' sec';
+      $('#rotationDetail').textContent=count+' wallpapers · every '+every+' · '+(S.config.playlist.shuffle?'Shuffle':'In order')+(st.connected?'':' · LCD updates when the device reconnects');
+    }else if(enabled&&count<2){
+      $('#rotationTitle').textContent=count===0?'Add wallpapers to rotate':'Add one more wallpaper';
+      $('#rotationCountdown').textContent='Waiting';
+      $('#rotationDetail').textContent='Rotation is enabled, but it needs at least two selected wallpapers. Use “+ Add to rotation” on the library cards.';
+    }else if(enabled){
+      $('#rotationTitle').textContent='Rotation is enabled';
+      $('#rotationCountdown').textContent='Starting…';
+      $('#rotationDetail').textContent='Selected wallpapers are ready. The first change will happen after the interval.';
+    }else{
+      $('#rotationTitle').textContent='Rotation is off';
+      $('#rotationCountdown').textContent=count>=2?count+' selected':'Not running';
+      $('#rotationDetail').textContent=count>=2?'Your rotation list is ready. Turn on automatic rotation to start.':'Enable rotation and add at least two wallpapers from your library.';
+    }
+  }
   p.textContent=st.connected?(st.simulated?'Simulated screen':'Screen connected'):'Screen not found';
   p.className='pill '+(st.connected?'ok':'bad');
   $('#res').textContent=st.w?`${st.w}×${st.h}${st.resKnown?'':' (assumed)'}`:'';
@@ -50,6 +80,8 @@ function renderHeader(){
   const usbMs=Number(st.sendMs||0).toFixed(1);
   const replaced=Number(st.queueReplacements||0);
   $('#fps').textContent=st.connected?`LCD frames ${panelFPS} fps · Preview ${previewFPS} fps · USB ${usbMs} ms · replaced ${replaced}`:`Preview ${previewFPS} fps`;
+  const activeItem=S.items.find(it=>it.id===S.config.active);
+  $('#nowPlaying').textContent=activeItem?activeItem.name:(S.config.screenOff?'Screen is off':'No wallpaper selected');
   $('#bOff').textContent=S.config.screenOff?'Screen on':'Screen off';
   $('#build').textContent=st.building||'';
   $('#errs').textContent=[st.buildError,st.connected?'':st.lastError].filter(Boolean).join('\n');
@@ -71,7 +103,7 @@ function renderItems(){
     const d=document.createElement('div');d.className='tile'+(it.id===S.config.active?' on':'');
     d.innerHTML=(it.thumb?`<img loading="lazy" src="/api/thumb/${it.id}.jpg">`:'<div class="ph">▶</div>')+
       `<span class="tag">${it.kind==='image'?'':esc(it.kind.toUpperCase())}</span><span class="nm">${esc(it.name)}</span>`+
-      `<button class="rename" title="Rename">✎</button><button class="x dng" title="Delete">×</button><span class="pl${pl.has(it.id)?' on':''}" title="Include in rotation">↻</span>`;
+      `<button class="rename" title="Rename">✎</button><button class="x dng" title="Delete">×</button><button type="button" class="pl${pl.has(it.id)?' on':''}" title="Toggle automatic rotation">${pl.has(it.id)?'✓ In rotation':'+ Add to rotation'}</button>`;
     d.addEventListener('click',async e=>{
       if(e.target.closest('.rename')){
         const name=prompt('Rename wallpaper',it.name);
@@ -79,7 +111,7 @@ function renderItems(){
         return;
       }
       if(e.target.closest('.x')){if(confirm(`Delete “${it.name}”?`)){await api('/api/delete',{id:it.id});await refresh()}return}
-      if(e.target.closest('.pl')){const ids=S.config.playlist.ids,i=ids.indexOf(it.id);i<0?ids.push(it.id):ids.splice(i,1);save();paint();return}
+      if(e.target.closest('.pl')){const ids=S.config.playlist.ids||(S.config.playlist.ids=[]),i=ids.indexOf(it.id);i<0?ids.push(it.id):ids.splice(i,1);save();paint();return}
       S.config.active=it.id;paint();activePending=true;api('/api/active',{id:it.id}).catch(e=>toast(e.message)).finally(()=>{activePending=false});
     });
     box.appendChild(d);

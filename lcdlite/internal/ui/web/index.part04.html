@@ -79,7 +79,7 @@ async function poll(){
   try{
     const st=await api('/api/status');S.status=st;renderHeader();
     const active=await api('/api/active');
-    if(!activePending&&active.id!==S.config.active){S.config.active=active.id;renderItems()}
+    if(!activePending&&active.id!==S.config.active){S.config.active=active.id;renderItems();renderHeader()}
   }catch(e){$('#conn').textContent='Thermalright Wallpaper Engine stopped';$('#conn').className='pill bad'}
 }
 refresh().then(()=>setInterval(poll,1000));

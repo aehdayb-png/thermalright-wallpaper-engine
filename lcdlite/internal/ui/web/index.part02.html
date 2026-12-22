@@ -1,6 +1,6 @@
 ">
       <div class="tabs" id="tabs">
-        <button data-p="pic" class="on">Picture</button><button data-p="wid">Widgets</button><button data-p="pl">Schedule</button><button data-p="set">Settings</button>
+        <button data-p="pic" class="on">Picture</button><button data-p="wid">Widgets</button><button data-p="pl">Rotation</button><button data-p="set">Settings</button>
       </div>
 
       <div class="pane on" id="p-pic">
@@ -9,8 +9,8 @@
         <div class="row"><label>Pan left / right</label><input type="range" id="offX" min="-1" max="1" step="0.01"><output></output></div>
         <div class="row"><label>Pan up / down</label><input type="range" id="offY" min="-1" max="1" step="0.01"><output></output></div>
         <div class="row"><label>Brightness</label><input type="range" id="brightness" min="0" max="100" step="1"><output></output></div>
-        <div class="row"><label>Rotate</label><div class="seg" id="rotation"><button data-v="0">0°</button><button data-v="90">90°</button><button data-v="180">180°</button><button data-v="270">270°</button></div><span></span></div>
-        <div class="note">Zoom and pan apply to still images in Fill mode. Rotate if your cooler is mounted sideways.</div>
+        <div class="row"><label>Orientation</label><div class="seg" id="rotation"><button data-v="0">0°</button><button data-v="90">90°</button><button data-v="180">180°</button><button data-v="270">270°</button></div><span></span></div>
+        <div class="note">Orientation changes the image direction on the LCD. Automatic wallpaper rotation is controlled in the Rotation tab.</div>
       </div>
 
       <div class="pane" id="p-wid">
@@ -22,10 +22,14 @@
       </div>
 
       <div class="pane" id="p-pl">
-        <div class="chk"><input type="checkbox" id="plOn"><label for="plOn">Rotate wallpapers automatically</label></div>
+        <div id="rotationStatus" class="rotation-card">
+          <div class="rotation-top"><span class="rotation-dot"></span><strong id="rotationTitle" class="rotation-title">Rotation is off</strong><span id="rotationCountdown" class="rotation-countdown">Not running</span></div>
+          <p id="rotationDetail" class="rotation-detail">Enable rotation and add at least two wallpapers from your library.</p>
+        </div>
+        <div class="chk"><input type="checkbox" id="plOn"><label for="plOn">Enable automatic rotation</label></div>
         <div class="row"><label>Every</label><input type="range" id="plInt" min="5" max="3600" step="5"><output></output></div>
         <div class="chk"><input type="checkbox" id="plShuf"><label for="plShuf">Shuffle</label></div>
-        <div class="note">Tick “↻” on the wallpapers you want in the rotation.</div>
+        <div class="note">Use the “+ Add to rotation” control on each wallpaper card. At least two are needed for automatic changes.</div>
         <hr style="border-color:var(--line);margin:14px 0">
         <div class="chk"><input type="checkbox" id="nOn"><label for="nOn">Night dimming</label></div>
         <div class="row"><label>From / to</label><div class="seg"><input type="time" id="nStart"><input type="time" id="nEnd"></div><span></span></div>
