@@ -23,7 +23,7 @@ import (
 	"lcdlite/internal/usb"
 )
 
-const Version = "1.0.0"
+const Version = "0.2.0"
 
 // Status is what the UI shows.
 type Status struct {
@@ -37,8 +37,11 @@ type Status struct {
 	ResKnown   bool    `json:"resKnown"`
 	Source     string  `json:"source"`
 	Building   string  `json:"building"`
-	FPS        float64 `json:"fps"`
-	Frames     int64   `json:"frames"`
+	FPS          float64 `json:"fps"`
+	PreviewFPS   float64 `json:"previewFps"`
+	SendMs       float64 `json:"sendMs"`
+	DroppedFrames int64  `json:"droppedFrames"`
+	Frames       int64   `json:"frames"`
 	FrameBytes int     `json:"frameBytes"`
 	FrameVer   int64   `json:"frameVer"`
 	LastError  string  `json:"lastError"`
@@ -50,6 +53,11 @@ type Status struct {
 type previewSnapshot struct {
 	jpeg    []byte
 	version int64
+}
+
+type sendSample struct {
+	at time.Time
+	d  time.Duration
 }
 
 type Engine struct {
@@ -76,10 +84,13 @@ type Engine struct {
 	nativeW atomic.Int64
 	nativeH atomic.Int64
 
-	frameMu      sync.Mutex
-	frame        atomic.Pointer[previewSnapshot]
-	sentTimes    []time.Time
-	lastSwap     time.Time
+	frameMu       sync.Mutex
+	frame         atomic.Pointer[previewSnapshot]
+	sentTimes     []time.Time
+	previewTimes  []time.Time
+	sendSamples   []sendSample
+	droppedFrames atomic.Int64
+	lastSwap      time.Time
 	nightApplied int
 }
 
@@ -130,24 +141,41 @@ func (e *Engine) wakeSender() {
 }
 
 func (e *Engine) Status() Status {
+	if frame := e.frame.Load(); frame != nil {
+		// The frame version is independent of the device-send counters.
+		e.mu.Lock()
+		e.st.FrameVer = frame.version
+		e.mu.Unlock()
+	}
 	e.mu.Lock()
 	st := e.st
-	e.mu.Unlock()
-	if frame := e.frame.Load(); frame != nil {
-		st.FrameVer = frame.version
-	}
-	st.FFmpeg = FindFFmpeg() != ""
-	// frames/sec over the last 2 seconds
-	e.mu.Lock()
 	cut := time.Now().Add(-2 * time.Second)
-	n := 0
+	sent, preview := 0, 0
+	var sendTotal time.Duration
 	for _, t := range e.sentTimes {
 		if t.After(cut) {
-			n++
+			sent++
+		}
+	}
+	for _, t := range e.previewTimes {
+		if t.After(cut) {
+			preview++
+		}
+	}
+	for _, sample := range e.sendSamples {
+		if sample.at.After(cut) {
+			sendTotal += sample.d
 		}
 	}
 	e.mu.Unlock()
-	st.FPS = float64(n) / 2
+	st.FPS = float64(sent) / 2
+	st.PreviewFPS = float64(preview) / 2
+	st.SendMs = 0
+	if sent > 0 {
+		st.SendMs = float64(sendTotal.Microseconds()) / 1000 / float64(sent)
+	}
+	st.DroppedFrames = e.droppedFrames.Load()
+	st.FFmpeg = FindFFmpeg() != ""
 	return st
 }
 
@@ -279,44 +307,210 @@ func (e *Engine) runSender(tr proto.Transport, info proto.Info) error {
 		e.nativeH.Store(int64(h))
 		e.Reload()
 	}
-	var lastPreview []byte
-	for e.ctx.Err() == nil {
-		e.srcMu.RLock()
-		src := e.src
-		e.srcMu.RUnlock()
-		var wait = 300 * time.Millisecond
-		if src != nil {
-			if sw, sh := src.Size(); sw == w && sh == h {
-				jpg, d := src.Next(time.Now())
-				if len(jpg) > 0 {
-					if err := proto.SendJPEG(tr, w, h, jpg); err != nil {
-						return err
-					}
-					e.mu.Lock()
-					e.st.Frames++
-					e.st.FrameBytes = len(jpg)
-					now := time.Now()
-					e.sentTimes = append(e.sentTimes, now)
-					if len(e.sentTimes) > 240 {
-						e.sentTimes = e.sentTimes[len(e.sentTimes)-120:]
-					}
-					e.mu.Unlock()
-					e.recordFrameIfChanged(&lastPreview, jpg)
-				}
-				wait = d
-				if ka := time.Duration(e.Cfg.Get().KeepaliveMs) * time.Millisecond; wait > ka {
-					wait = ka // the panel fades without fresh frames
+
+	// Decode and publish frames independently from USB writes. The one-frame
+	// queue deliberately replaces stale frames when the panel cannot keep up.
+	frames := make(chan []byte, 1)
+	producerCtx, cancelProducer := context.WithCancel(e.ctx)
+	producerDone := make(chan struct{})
+	go func() {
+		defer close(producerDone)
+		e.frameProducer(producerCtx, frames, w, h)
+	}()
+	defer func() {
+		cancelProducer()
+		<-producerDone
+	}()
+
+	var current []byte
+	var keepaliveTimer *time.Timer
+	var keepaliveC <-chan time.Time
+	defer func() {
+		if keepaliveTimer != nil {
+			keepaliveTimer.Stop()
+		}
+	}()
+	resetKeepalive := func() {
+		d := time.Duration(e.Cfg.Get().KeepaliveMs) * time.Millisecond
+		if d < 200*time.Millisecond {
+			d = 200 * time.Millisecond
+		}
+		if keepaliveTimer == nil {
+			keepaliveTimer = time.NewTimer(d)
+		} else {
+			if !keepaliveTimer.Stop() {
+				select {
+				case <-keepaliveTimer.C:
+				default:
 				}
 			}
+			keepaliveTimer.Reset(d)
 		}
+		keepaliveC = keepaliveTimer.C
+	}
+	send := func(jpg []byte) error {
+		started := time.Now()
+		if err := proto.SendJPEG(tr, w, h, jpg); err != nil {
+			return err
+		}
+		d := time.Since(started)
+		now := time.Now()
+		e.mu.Lock()
+		e.st.Frames++
+		e.st.FrameBytes = len(jpg)
+		e.sentTimes = append(e.sentTimes, now)
+		if len(e.sentTimes) > 240 {
+			e.sentTimes = e.sentTimes[len(e.sentTimes)-120:]
+		}
+		e.sendSamples = append(e.sendSamples, sendSample{at: now, d: d})
+		if len(e.sendSamples) > 240 {
+			e.sendSamples = e.sendSamples[len(e.sendSamples)-120:]
+		}
+		e.mu.Unlock()
+		resetKeepalive()
+		return nil
+	}
+
+	for {
 		select {
-		case <-time.After(wait):
-		case <-e.wake:
 		case <-e.ctx.Done():
 			return nil
+		case jpg := <-frames:
+			if len(jpg) == 0 {
+				continue
+			}
+			current = jpg
+			if err := send(current); err != nil {
+				return err
+			}
+		case <-keepaliveC:
+			if len(current) == 0 {
+				keepaliveC = nil
+				continue
+			}
+			if err := send(current); err != nil {
+				return err
+			}
 		}
 	}
-	return nil
+}
+
+// frameProducer follows the source clock, not USB completion time. If it falls
+// behind, it skips obsolete frames and publishes only the newest available one.
+func (e *Engine) frameProducer(ctx context.Context, frames chan<- []byte, w, h int) {
+	var active Source
+	var current []byte
+	var lastPreview []byte
+	var nextFrameAt time.Time
+
+	for ctx.Err() == nil {
+		now := time.Now()
+		e.srcMu.RLock()
+		src := e.src
+		if src != active {
+			active = src
+			current = nil
+			nextFrameAt = time.Time{}
+			lastPreview = e.Preview()
+		}
+		valid := src != nil
+		if valid {
+			sw, sh := src.Size()
+			valid = sw == w && sh == h
+		}
+		if valid && (len(current) == 0 || nextFrameAt.IsZero() || !now.Before(nextFrameAt)) {
+			due := nextFrameAt
+			for catchups := 0; ; catchups++ {
+				jpg, delay := src.Next(time.Now())
+				wasEmpty := len(current) == 0
+				if len(jpg) > 0 {
+					current = jpg
+					snapshot, changed := e.recordFrameIfChanged(&lastPreview, jpg)
+					if changed || wasEmpty {
+						if len(snapshot) == 0 {
+							snapshot = e.recordFrame(jpg)
+							lastPreview = snapshot
+						}
+						if offerLatestFrame(frames, snapshot) {
+							e.droppedFrames.Add(1)
+						}
+					}
+				}
+				if delay <= 0 {
+					delay = 100 * time.Millisecond
+				}
+				due = nextFrameDeadline(due, time.Now(), delay)
+				now = time.Now()
+				if due.After(now) {
+					break
+				}
+				// Bound catch-up work after a long scheduler pause. The next
+				// frame is now current; resume normal pacing from this instant.
+				if catchups >= 7 {
+					due = now.Add(delay)
+					break
+				}
+			}
+			nextFrameAt = due
+		}
+		e.srcMu.RUnlock()
+
+		wait := 300 * time.Millisecond
+		if valid && !nextFrameAt.IsZero() {
+			wait = time.Until(nextFrameAt)
+			if wait < 0 {
+				wait = 0
+			}
+		}
+		timer := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+			return
+		case <-e.wake:
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+		case <-timer.C:
+		}
+	}
+}
+
+func nextFrameDeadline(previous, now time.Time, delay time.Duration) time.Time {
+	if delay <= 0 {
+		delay = 100 * time.Millisecond
+	}
+	if previous.IsZero() {
+		return now.Add(delay)
+	}
+	return previous.Add(delay)
+}
+
+func offerLatestFrame(frames chan []byte, jpg []byte) bool {
+	select {
+	case frames <- jpg:
+		return false
+	default:
+	}
+	dropped := false
+	select {
+	case <-frames:
+		dropped = true
+	default:
+	}
+	select {
+	case frames <- jpg:
+	default:
+	}
+	return dropped
 }
 
 func (e *Engine) recordFrame(jpg []byte) []byte {
@@ -328,14 +522,26 @@ func (e *Engine) recordFrame(jpg []byte) []byte {
 	}
 	e.frame.Store(&previewSnapshot{jpeg: cp, version: version})
 	e.frameMu.Unlock()
+	e.mu.Lock()
+	now := time.Now()
+	e.previewTimes = append(e.previewTimes, now)
+	if len(e.previewTimes) > 240 {
+		e.previewTimes = e.previewTimes[len(e.previewTimes)-120:]
+	}
+	e.mu.Unlock()
 	return cp
 }
 
-func (e *Engine) recordFrameIfChanged(last *[]byte, jpg []byte) {
-	if len(jpg) == 0 || bytes.Equal(*last, jpg) {
-		return
+func (e *Engine) recordFrameIfChanged(last *[]byte, jpg []byte) ([]byte, bool) {
+	if len(jpg) == 0 {
+		return nil, false
 	}
-	*last = e.recordFrame(jpg)
+	if bytes.Equal(*last, jpg) {
+		return *last, false
+	}
+	cp := e.recordFrame(jpg)
+	*last = cp
+	return cp, true
 }
 
 // ---- building ----------------------------------------------------------------
@@ -473,16 +679,16 @@ func (e *Engine) buildAndSwap(ctx context.Context, p Params, sig string) {
 	e.mu.Lock()
 	e.st.BuildError, e.st.Source = "", src.Kind()
 	e.mu.Unlock()
+	// Seed the browser preview without consuming the first animation frame.
+	if jpg := src.Preview(time.Now()); len(jpg) > 0 {
+		e.recordFrame(jpg)
+	}
 	e.srcMu.Lock()
 	old := e.src
 	e.src, e.srcSig = src, sig
 	e.srcMu.Unlock()
 	if old != nil {
 		old.Close()
-	}
-	// show the new picture in the preview even without a device, then wake the sender
-	if jpg, _ := src.Next(time.Now()); len(jpg) > 0 {
-		e.recordFrame(jpg)
 	}
 	e.wakeSender()
 }
@@ -540,6 +746,7 @@ func (e *Engine) Diagnostics() string {
 	fmt.Fprintf(&b, "handshake[0:64]=%s\n", e.hsRaw)
 	e.mu.Unlock()
 	fmt.Fprintf(&b, "source=%s frames=%d lastFrameBytes=%d lastError=%q buildError=%q ffmpeg=%v\n", st.Source, st.Frames, st.FrameBytes, st.LastError, st.BuildError, st.FFmpeg)
+	fmt.Fprintf(&b, "performance: panelFPS=%.1f previewFPS=%.1f avgUSBWriteMs=%.2f droppedFrames=%d\n", st.FPS, st.PreviewFPS, st.SendMs, st.DroppedFrames)
 	fmt.Fprintf(&b, "settings: fit=%s zoom=%.2f rot=%d bright=%d keepaliveMs=%d res=%dx%d force=%v\n", cfg.FitMode, cfg.Zoom, cfg.Rotation, cfg.Brightness, cfg.KeepaliveMs, cfg.ResW, cfg.ResH, cfg.ForceRes)
 	if !e.Simulate {
 		list, err := usb.List()

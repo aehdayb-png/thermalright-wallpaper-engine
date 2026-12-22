@@ -22,6 +22,8 @@ import (
 
 // Source produces the frames shown on the panel.
 type Source interface {
+	// Preview returns the first/current frame without advancing playback.
+	Preview(now time.Time) []byte
 	// Next returns the frame to show now and how long until it should be called again.
 	Next(now time.Time) ([]byte, time.Duration)
 	Size() (w, h int) // native panel size the frames were built for
@@ -159,6 +161,7 @@ type staticSource struct {
 	kind string
 }
 
+func (s *staticSource) Preview(time.Time) []byte              { return s.jpeg }
 func (s *staticSource) Next(time.Time) ([]byte, time.Duration) { return s.jpeg, time.Hour }
 func (s *staticSource) Size() (int, int)                       { return s.w, s.h }
 func (s *staticSource) Kind() string                           { return s.kind }
@@ -177,6 +180,11 @@ type overlaySource struct {
 func (o *overlaySource) Size() (int, int) { return o.p.W, o.p.H }
 func (o *overlaySource) Kind() string     { return "overlay" }
 func (o *overlaySource) Close()           {}
+
+func (o *overlaySource) Preview(now time.Time) []byte {
+	b, _ := o.render(now)
+	return b
+}
 
 func (o *overlaySource) Next(now time.Time) ([]byte, time.Duration) {
 	b, err := o.render(now)
