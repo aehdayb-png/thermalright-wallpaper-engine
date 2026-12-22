@@ -1,0 +1,9 @@
+Preview and rotation fix.
+
+The UI rotation selector is remapped so its displayed 0° corresponds to the
+tested 180° output rotation for this panel. The live preview is independently
+rotated 180° with CSS, because the preview image is taken from the outgoing
+frame and otherwise appears upside down relative to the expected UI view.
+
+This is a preview-only correction; physical output still follows the engine's
+image rotation setting. Confirm on the physical screen after building.
