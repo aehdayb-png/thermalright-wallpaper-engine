@@ -139,3 +139,11 @@ func TestGetCopiesRGBDeviceSelection(t *testing.T) {
 	got.RGB.Selected[0]="changed"
 	if store.Get().RGB.Selected[0]!="board"{t.Fatal("Get returned the mutable RGB selection slice")}
 }
+
+func TestGetRGBCopiesOnlyItsSelection(t *testing.T) {
+	store,err:=Open(t.TempDir());if err!=nil{t.Fatal(err)}
+	if err:=store.Update(func(c *Config){c.RGB.Selected=[]string{"ram"}});err!=nil{t.Fatal(err)}
+	got:=store.GetRGB()
+	got.Selected[0]="changed"
+	if store.GetRGB().Selected[0]!="ram"{t.Fatal("GetRGB returned mutable selection storage")}
+}
