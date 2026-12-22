@@ -1,6 +1,6 @@
 # Thermalright Wallpaper Engine
 
-A Windows desktop app for displaying wallpapers, GIFs, video and system widgets on compatible Thermalright AIO LCD screens.
+A Windows desktop app written in Go for displaying wallpapers, GIFs, video and system widgets on compatible Thermalright AIO LCD screens.
 
 ## Verified hardware
 
@@ -26,7 +26,8 @@ The tested panel displayed correctly with engine rotation set to 180°. The app 
 - Live browser preview that streams each rendered frame instead of polling once per second.
 - Independent media frame timing and USB sending, with stale-frame dropping instead of playback backlog.
 - Sequence playback reuses JPEG buffers to reduce per-frame allocation and garbage-collection pressure.
-- Separate preview/panel FPS, USB write-time and skipped-frame diagnostics.
+- GIF frame delays preserve 10 ms timing increments; zero-delay frames use a 100 ms fallback.
+- Diagnostics distinguish new media frames, keep-alive writes, average USB write time, and queue replacements.
 - Wallpaper library search and rename controls.
 
 ## Source, builds and releases
