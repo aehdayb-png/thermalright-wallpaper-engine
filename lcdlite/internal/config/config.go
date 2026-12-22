@@ -1,0 +1,180 @@
+// Package config persists settings as JSON under the user's config dir.
+package config
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"sync"
+)
+
+type Widget struct {
+	ID     string  `json:"id"`
+	Kind   string  `json:"kind"`   // clock, date, cpu, ram, gpu, gputemp, text
+	Text   string  `json:"text"`   // text widget content / label override
+	Format string  `json:"format"` // Go time layout for clock/date
+	X      float64 `json:"x"`      // anchor position 0..1
+	Y      float64 `json:"y"`
+	Align  string  `json:"align"` // left, center, right
+	Size   float64 `json:"size"`  // percent of canvas height
+	Color  string  `json:"color"`
+	Shadow bool    `json:"shadow"`
+}
+
+type Playlist struct {
+	Enabled     bool     `json:"enabled"`
+	IDs         []string `json:"ids"`
+	IntervalSec int      `json:"intervalSec"`
+	Shuffle     bool     `json:"shuffle"`
+}
+
+type Night struct {
+	Enabled    bool   `json:"enabled"`
+	Start      string `json:"start"` // HH:MM
+	End        string `json:"end"`
+	Brightness int    `json:"brightness"`
+}
+
+type Config struct {
+	Token       string   `json:"token"`
+	Port        int      `json:"port"`
+	Active      string   `json:"active"`
+	FitMode     string   `json:"fitMode"` // fill, fit, stretch
+	Zoom        float64  `json:"zoom"`
+	OffX        float64  `json:"offX"`
+	OffY        float64  `json:"offY"`
+	FitBG       string   `json:"fitBg"` // blur or #RRGGBB
+	Brightness  int      `json:"brightness"`
+	Rotation    int      `json:"rotation"`
+	ScreenOff   bool     `json:"screenOff"`
+	Widgets     []Widget `json:"widgets"`
+	Playlist    Playlist `json:"playlist"`
+	Night       Night    `json:"night"`
+	KeepaliveMs int      `json:"keepaliveMs"`
+	ResW        int      `json:"resW"` // fallback size when the PM byte is unknown
+	ResH        int      `json:"resH"`
+	ForceRes    bool     `json:"forceRes"` // always use ResW x ResH
+	VideoFPS    int      `json:"videoFps"`
+	VideoMaxSec int      `json:"videoMaxSec"`
+	OpenUI      bool     `json:"openUi"` // open the control page on start
+}
+
+func Default() Config {
+	b := make([]byte, 12)
+	_, _ = rand.Read(b)
+	return Config{
+		Token: hex.EncodeToString(b), Port: 8765, FitMode: "fill", Zoom: 1, FitBG: "blur",
+		Brightness: 100, KeepaliveMs: 1000, ResW: 2400, ResH: 1080, VideoFPS: 24, VideoMaxSec: 60,
+		Night:    Night{Start: "23:00", End: "07:00", Brightness: 25},
+		Playlist: Playlist{IntervalSec: 300},
+		OpenUI:   true,
+		Widgets: []Widget{
+			{ID: "clock", Kind: "clock", Format: "15:04", X: 0.5, Y: 0.40, Align: "center", Size: 22, Color: "#FFFFFF", Shadow: true},
+			{ID: "date", Kind: "date", Format: "Monday, 2 January", X: 0.5, Y: 0.68, Align: "center", Size: 7, Color: "#DDDDDD", Shadow: true},
+		},
+	}
+}
+
+// Store is a mutex-guarded config with atomic JSON persistence.
+type Store struct {
+	mu   sync.RWMutex
+	path string
+	c    Config
+}
+
+func Dir() string {
+	d, err := os.UserConfigDir()
+	if err != nil || d == "" {
+		d = os.TempDir()
+	}
+	return filepath.Join(d, "LCDLite")
+}
+
+func Open(dir string) (*Store, error) {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, err
+	}
+	s := &Store{path: filepath.Join(dir, "config.json"), c: Default()}
+	if b, err := os.ReadFile(s.path); err == nil {
+		var c Config
+		if json.Unmarshal(b, &c) == nil {
+			s.c = merge(Default(), c)
+		}
+	}
+	return s, s.save()
+}
+
+// merge fills zero values of c with defaults d for fields that must not be zero.
+func merge(d, c Config) Config {
+	if c.Token == "" {
+		c.Token = d.Token
+	}
+	if c.Port == 0 {
+		c.Port = d.Port
+	}
+	if c.FitMode == "" {
+		c.FitMode = d.FitMode
+	}
+	if c.Zoom < 1 {
+		c.Zoom = 1
+	}
+	if c.FitBG == "" {
+		c.FitBG = d.FitBG
+	}
+	if c.KeepaliveMs < 200 {
+		c.KeepaliveMs = d.KeepaliveMs
+	}
+	if c.ResW == 0 || c.ResH == 0 {
+		c.ResW, c.ResH = d.ResW, d.ResH
+	}
+	if c.VideoFPS == 0 {
+		c.VideoFPS = d.VideoFPS
+	}
+	if c.VideoMaxSec == 0 {
+		c.VideoMaxSec = d.VideoMaxSec
+	}
+	if c.Playlist.IntervalSec < 5 {
+		c.Playlist.IntervalSec = d.Playlist.IntervalSec
+	}
+	if c.Night.Start == "" {
+		c.Night.Start, c.Night.End, c.Night.Brightness = d.Night.Start, d.Night.End, d.Night.Brightness
+	}
+	if c.Brightness < 0 || c.Brightness > 100 {
+		c.Brightness = 100
+	}
+	return c
+}
+
+func (s *Store) Get() Config {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	c := s.c
+	c.Widgets = append([]Widget(nil), s.c.Widgets...)
+	c.Playlist.IDs = append([]string(nil), s.c.Playlist.IDs...)
+	return c
+}
+
+// Update applies fn and persists.
+func (s *Store) Update(fn func(*Config)) error {
+	s.mu.Lock()
+	fn(&s.c)
+	s.c = merge(Default(), s.c)
+	s.mu.Unlock()
+	return s.save()
+}
+
+func (s *Store) save() error {
+	s.mu.RLock()
+	b, err := json.MarshalIndent(s.c, "", "  ")
+	s.mu.RUnlock()
+	if err != nil {
+		return err
+	}
+	tmp := s.path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, s.path)
+}
