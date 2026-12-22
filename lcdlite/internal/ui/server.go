@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"lcdlite/internal/config"
 	"lcdlite/internal/engine"
@@ -49,6 +50,7 @@ func (s *Server) Handler() http.Handler {
 	api("/api/rename", s.rename)
 	api("/api/thumb/", s.thumb)
 	api("/api/preview.jpg", s.preview)
+	api("/api/preview.mjpg", s.previewStream)
 	api("/api/diag", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		io.WriteString(w, s.E.Diagnostics())
@@ -346,6 +348,51 @@ func (s *Server) preview(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "image/jpeg")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Write(b)
+}
+
+// previewStream sends each new frame as a multipart MJPEG part. Unlike polling
+// /api/preview.jpg, this has no one-second delay between browser updates.
+func (s *Server) previewStream(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "GET only", http.StatusMethodNotAllowed)
+		return
+	}
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "streaming is not supported", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "multipart/x-mixed-replace; boundary=frame")
+	w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+	w.Header().Set("Pragma", "no-cache")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("X-Accel-Buffering", "no")
+
+	ticker := time.NewTicker(16 * time.Millisecond)
+	defer ticker.Stop()
+	var lastVersion int64
+	for {
+		if jpeg, version := s.E.PreviewFrame(); len(jpeg) > 0 && version > lastVersion {
+			if _, err := fmt.Fprintf(w, "--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\nX-Frame-Version: %d\r\n\r\n", len(jpeg), version); err != nil {
+				return
+			}
+			if _, err := w.Write(jpeg); err != nil {
+				return
+			}
+			if _, err := io.WriteString(w, "\r\n"); err != nil {
+				return
+			}
+			flusher.Flush()
+			lastVersion = version
+		}
+
+		select {
+		case <-r.Context().Done():
+			return
+		case <-ticker.C:
+		}
+	}
 }
 
 func (s *Server) autostart(w http.ResponseWriter, r *http.Request) {
