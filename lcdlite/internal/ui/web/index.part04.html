@@ -18,6 +18,36 @@ nput type="range" data-k="x" min="0" max="1" step="0.005" value="${w.x}"><output
   });
 }
 
+function setPreviewStatus(label,state='live'){
+  const el=$('#previewState');
+  el.className='preview-state'+(state?' '+state:'');
+  $('#previewLabel').textContent=label;
+}
+function connectPreview(){
+  if(previewPaused)return;
+  setPreviewStatus('Connecting','connecting');
+  $('#prev').src='/api/preview.mjpg?t='+Date.now();
+}
+$('#prev').addEventListener('load',()=>{if(!previewPaused)setPreviewStatus('Live','live')});
+$('#prev').addEventListener('error',()=>{
+  if(previewPaused)return;
+  setPreviewStatus('Reconnecting','error');
+  clearTimeout(previewRetry);
+  previewRetry=setTimeout(connectPreview,1000);
+});
+$('#previewToggle').onclick=()=>{
+  previewPaused=!previewPaused;
+  clearTimeout(previewRetry);
+  if(previewPaused){
+    $('#prev').removeAttribute('src');
+    setPreviewStatus('Paused','paused');
+    $('#previewToggle').textContent='Resume';
+  }else{
+    $('#previewToggle').textContent='Pause';
+    connectPreview();
+  }
+};
+
 $('#addW').onclick=()=>{S.config.widgets.push({id:'w'+Date.now(),kind:'cpu',text:'',format:'',x:.5,y:.85,align:'center',size:6,color:'#ffffff',shadow:true});save();renderWidgets()};
 $('#bOff').onclick=()=>{S.config.screenOff=!S.config.screenOff;save();renderHeader()};
 $('#bQuit').onclick=async()=>{if(confirm('Quit LCD Lite? The screen will stop updating.')){try{await api('/api/quit',{})}catch(e){}document.body.innerHTML='<p style="padding:30px">LCD Lite has quit. You can close this tab.</p>'}};
@@ -38,11 +68,16 @@ $('#file').onchange=e=>{upload(e.target.files);e.target.value=''};
 ['dragenter','dragover'].forEach(ev=>document.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')}));
 ['dragleave','drop'].forEach(ev=>document.addEventListener(ev,e=>{e.preventDefault();if(ev==='drop')upload(e.dataTransfer.files);drop.classList.remove('over')}));
 
-async function refresh(){const cur=S&&JSON.stringify(S.config);S=await api('/api/state');if(!painters.length)setup();paint();lastVer=-1;poll()}
+async function refresh(){
+  S=await api('/api/state');
+  if(!painters.length)setup();
+  paint();
+  if(!previewPaused&&!$('#prev').getAttribute('src'))connectPreview();
+  await poll();
+}
 async function poll(){
   try{
     const st=await api('/api/status');S.status=st;renderHeader();
-    if(st.frameVer!==lastVer){lastVer=st.frameVer;if(st.frameVer>0)$('#prev').src='/api/preview.jpg?v='+st.frameVer}
   }catch(e){$('#conn').textContent='LCD Lite stopped';$('#conn').className='pill bad'}
 }
 refresh().then(()=>setInterval(poll,1000));
