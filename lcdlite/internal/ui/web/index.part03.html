@@ -114,6 +114,9 @@ function renderRGB(){
   }else if(selected.size===0){
     title.textContent='OpenRGB connected · choose devices';
     detail.textContent=devices.length+' controller(s) detected. Select the motherboard and RAM controllers to sync.';
+  }else if(st.rgbLastError){
+    title.textContent='Connected · action needed';
+    detail.textContent=st.rgbLastError;
   }else{
     title.textContent='RGB Sync active';
     detail.textContent=selected.size+' selected controller(s) · '+(st.rgbColor?'Current sampled color '+st.rgbColor:'Waiting for a wallpaper frame');
