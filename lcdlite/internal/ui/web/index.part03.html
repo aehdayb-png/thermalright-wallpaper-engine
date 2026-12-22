@@ -6,7 +6,7 @@ function bindSeg(id,get,set,num){
   return()=>[...el.children].forEach(b=>b.classList.toggle('on',(num?+b.dataset.v:b.dataset.v)===get()));
 }
 let painters=[];
-function paint(){painters.forEach(f=>f());renderItems();renderWidgets();renderHeader();renderRGB()}
+function paint(){painters.forEach(f=>f());renderItems();renderWidgets();renderHeader()}
 
 function setup(){
   const c=()=>S.config;
