@@ -55,14 +55,25 @@ function renderHeader(){
 
 function renderItems(){
   const box=$('#items'), pl=new Set(S.config.playlist.ids);
+  const query=$('#search').value.trim().toLowerCase();
+  const items=S.items.filter(it=>!query||`${it.name} ${it.kind}`.toLowerCase().includes(query));
+  $('#itemCount').textContent=query?`${items.length} / ${S.items.length}`:`${S.items.length} item(s)`;
   box.innerHTML='';
-  if(!S.items.length){box.innerHTML='<div class="note">No wallpapers yet — drop some above.</div>';return}
-  for(const it of S.items){
+  if(!items.length){
+    box.innerHTML=S.items.length?'<div class="note">No wallpapers match your search.</div>':'<div class="note">No wallpapers yet — drop some above.</div>';
+    return;
+  }
+  for(const it of items){
     const d=document.createElement('div');d.className='tile'+(it.id===S.config.active?' on':'');
     d.innerHTML=(it.thumb?`<img loading="lazy" src="/api/thumb/${it.id}.jpg">`:'<div class="ph">▶</div>')+
       `<span class="tag">${it.kind==='image'?'':esc(it.kind.toUpperCase())}</span><span class="nm">${esc(it.name)}</span>`+
-      `<button class="x dng" title="Delete">×</button><span class="pl${pl.has(it.id)?' on':''}" title="Include in rotation">↻</span>`;
+      `<button class="rename" title="Rename">✎</button><button class="x dng" title="Delete">×</button><span class="pl${pl.has(it.id)?' on':''}" title="Include in rotation">↻</span>`;
     d.addEventListener('click',async e=>{
+      if(e.target.closest('.rename')){
+        const name=prompt('Rename wallpaper',it.name);
+        if(name!==null&&name.trim()){await api('/api/rename',{id:it.id,name:name.trim()});await refresh()}
+        return;
+      }
       if(e.target.closest('.x')){if(confirm(`Delete “${it.name}”?`)){await api('/api/delete',{id:it.id});await refresh()}return}
       if(e.target.closest('.pl')){const ids=S.config.playlist.ids,i=ids.indexOf(it.id);i<0?ids.push(it.id):ids.splice(i,1);save();paint();return}
       S.config.active=it.id;paint();api('/api/active',{id:it.id}).catch(e=>toast(e.message));
@@ -70,6 +81,7 @@ function renderItems(){
     box.appendChild(d);
   }
 }
+$('#search').addEventListener('input',renderItems);
 
 const KINDS={clock:'Clock',date:'Date',cpu:'CPU load',ram:'RAM load',gpu:'GPU load (NVIDIA)',gputemp:'GPU temp (NVIDIA)',text:'Custom text'};
 function renderWidgets(){

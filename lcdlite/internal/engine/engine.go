@@ -3,6 +3,7 @@
 package engine
 
 import (
+	"bytes"
 	"context"
 	"encoding/hex"
 	"errors"
@@ -46,6 +47,11 @@ type Status struct {
 	Version    string  `json:"version"`
 }
 
+type previewSnapshot struct {
+	jpeg    []byte
+	version int64
+}
+
 type Engine struct {
 	Cfg      *config.Store
 	Lib      *Library
@@ -70,8 +76,8 @@ type Engine struct {
 	nativeW atomic.Int64
 	nativeH atomic.Int64
 
-	frame        atomic.Pointer[[]byte]
-	frameVer     atomic.Int64
+	frameMu      sync.Mutex
+	frame        atomic.Pointer[previewSnapshot]
 	sentTimes    []time.Time
 	lastSwap     time.Time
 	nightApplied int
@@ -127,7 +133,9 @@ func (e *Engine) Status() Status {
 	e.mu.Lock()
 	st := e.st
 	e.mu.Unlock()
-	st.FrameVer = e.frameVer.Load()
+	if frame := e.frame.Load(); frame != nil {
+		st.FrameVer = frame.version
+	}
 	st.FFmpeg = FindFFmpeg() != ""
 	// frames/sec over the last 2 seconds
 	e.mu.Lock()
@@ -143,12 +151,19 @@ func (e *Engine) Status() Status {
 	return st
 }
 
-// Preview returns the JPEG currently shown.
+// Preview returns the latest immutable JPEG snapshot.
 func (e *Engine) Preview() []byte {
+	jpeg, _ := e.PreviewFrame()
+	return jpeg
+}
+
+// PreviewFrame returns the latest JPEG and its monotonically increasing version.
+// The returned bytes are immutable and remain valid after the next frame arrives.
+func (e *Engine) PreviewFrame() ([]byte, int64) {
 	if p := e.frame.Load(); p != nil {
-		return *p
+		return p.jpeg, p.version
 	}
-	return nil
+	return nil, 0
 }
 
 func (e *Engine) setErr(s string) {
@@ -264,7 +279,7 @@ func (e *Engine) runSender(tr proto.Transport, info proto.Info) error {
 		e.nativeH.Store(int64(h))
 		e.Reload()
 	}
-	var lastPtr *byte
+	var lastPreview []byte
 	for e.ctx.Err() == nil {
 		e.srcMu.RLock()
 		src := e.src
@@ -286,10 +301,7 @@ func (e *Engine) runSender(tr proto.Transport, info proto.Info) error {
 						e.sentTimes = e.sentTimes[len(e.sentTimes)-120:]
 					}
 					e.mu.Unlock()
-					if &jpg[0] != lastPtr {
-						lastPtr = &jpg[0]
-						e.recordFrame(jpg)
-					}
+					e.recordFrameIfChanged(&lastPreview, jpg)
 				}
 				wait = d
 				if ka := time.Duration(e.Cfg.Get().KeepaliveMs) * time.Millisecond; wait > ka {
@@ -307,10 +319,23 @@ func (e *Engine) runSender(tr proto.Transport, info proto.Info) error {
 	return nil
 }
 
-func (e *Engine) recordFrame(jpg []byte) {
-	cp := jpg
-	e.frame.Store(&cp)
-	e.frameVer.Add(1)
+func (e *Engine) recordFrame(jpg []byte) []byte {
+	cp := append([]byte(nil), jpg...)
+	e.frameMu.Lock()
+	version := int64(1)
+	if previous := e.frame.Load(); previous != nil {
+		version = previous.version + 1
+	}
+	e.frame.Store(&previewSnapshot{jpeg: cp, version: version})
+	e.frameMu.Unlock()
+	return cp
+}
+
+func (e *Engine) recordFrameIfChanged(last *[]byte, jpg []byte) {
+	if len(jpg) == 0 || bytes.Equal(*last, jpg) {
+		return
+	}
+	*last = e.recordFrame(jpg)
 }
 
 // ---- building ----------------------------------------------------------------

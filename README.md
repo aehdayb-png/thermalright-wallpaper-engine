@@ -16,12 +16,20 @@ The Windows USB enumerator supports both `DeviceInterfaceGUIDs` (REG_MULTI_SZ) a
 
 The tested panel displayed correctly with engine rotation set to 180°. The app maps the UI's 0° selection to that engine value. Browser preview orientation is corrected independently.
 
-## Source and releases
+## Features
 
-The Go source is under `lcdlite/`. GitHub Actions runs the Go test suite, builds a Windows GUI executable, and publishes the EXE plus a SHA-256 checksum when a `v*` release tag is created or pushed.
+- Native Windows tray app for compatible Thermalright LCD panels.
+- Wallpapers, animated GIFs and video playback.
+- Picture fit, zoom, pan, brightness and orientation controls.
+- Clock, date and system-stat widgets.
+- Automatic playlists and night dimming.
+- Live browser preview that streams each rendered frame instead of polling once per second.
+- Wallpaper library search and rename controls.
 
-No local import script or PowerShell command is needed to prepare the repository.
+## Source, builds and releases
 
-## Build status
+The Go source is under `lcdlite/`. GitHub Actions runs the Go test suite and builds the Windows GUI executable on pushes to `main` and pull requests. Pushing a `v*` tag also publishes the EXE and a SHA-256 checksum.
 
-The source restoration is committed. The first Windows release is pending a successful GitHub Actions run.
+[Latest release: v0.1.0](https://github.com/aehdayb-png/thermalright-wallpaper-engine/releases/tag/v0.1.0)
+
+No local import script or PowerShell command is needed to prepare or build the repository.

@@ -187,3 +187,51 @@ func TestNightWindow(t *testing.T) {
 		t.Fatal("same-day window")
 	}
 }
+
+func TestPreviewFrameSnapshotDetectsReusedBuffers(t *testing.T) {
+	e := New(nil, nil, t.TempDir())
+	buffer := []byte{0xff, 0xd8, 0x11, 0xd9}
+	var last []byte
+
+	e.recordFrameIfChanged(&last, buffer)
+	first, firstVersion := e.PreviewFrame()
+	if firstVersion != 1 || !bytes.Equal(first, []byte{0xff, 0xd8, 0x11, 0xd9}) {
+		t.Fatalf("unexpected first preview frame: version=%d bytes=%v", firstVersion, first)
+	}
+
+	// Simulate a decoder reusing the same backing array for the next frame.
+	buffer[2] = 0x22
+	e.recordFrameIfChanged(&last, buffer)
+	second, secondVersion := e.PreviewFrame()
+	if secondVersion != 2 || !bytes.Equal(second, []byte{0xff, 0xd8, 0x22, 0xd9}) {
+		t.Fatalf("reused buffer was not captured: version=%d bytes=%v", secondVersion, second)
+	}
+	if first[2] != 0x11 {
+		t.Fatalf("older preview snapshot was mutated: %v", first)
+	}
+
+	// Repeated keep-alive frames should not generate redundant preview updates.
+	e.recordFrameIfChanged(&last, buffer)
+	_, thirdVersion := e.PreviewFrame()
+	if thirdVersion != secondVersion {
+		t.Fatalf("identical frame advanced version: %d -> %d", secondVersion, thirdVersion)
+	}
+}
+
+func TestPreviewFrameVersionsStayMonotonic(t *testing.T) {
+	e := New(nil, nil, t.TempDir())
+	const workers = 32
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for i := 0; i < workers; i++ {
+		go func(value byte) {
+			defer wg.Done()
+			e.recordFrame([]byte{value})
+		}(byte(i))
+	}
+	wg.Wait()
+	_, version := e.PreviewFrame()
+	if version != workers {
+		t.Fatalf("got preview version %d, want %d", version, workers)
+	}
+}
