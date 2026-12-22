@@ -1,35 +1,35 @@
 # Thermalright Wallpaper Engine
 
-A Windows application for controlling wallpapers and media on compatible Thermalright AIO LCD screens.
+A Windows app for wallpapers and media on compatible Thermalright AIO LCD screens.
 
-## Implementation
+## Language
 
-The application is written in **Go**. Go remains the practical choice for this USB/image-streaming utility: the existing implementation is working, and a Rust rewrite would add risk without a meaningful user-visible benefit.
+The application uses **Go**. For this USB/image-streaming utility, Go is a practical balance of low overhead and maintainability. Rewriting the working implementation in Rust would add risk without a demonstrated performance need.
 
-## Hardware verified during development
+## Verified hardware
 
-- USB device: `VID_87AD` / `PID_70DB`
+- USB ID: `87AD:70DB`
 - Driver: WinUSB
 - Handshake: `PM=64`, `SUB=1`
-- Panel resolution: `1600×720`
-- Bulk endpoints: OUT `0x01` / IN `0x81`
+- Panel: `1600×720`
+- Bulk endpoints: OUT `0x01`, IN `0x81`
 
-The Windows enumerator supports both `DeviceInterfaceGUIDs` (REG_MULTI_SZ) and `DeviceInterfaceGUID` (REG_SZ), with a fallback to the registered symbolic device path.
+The Windows USB enumerator handles both `DeviceInterfaceGUIDs` (REG_MULTI_SZ) and `DeviceInterfaceGUID` (REG_SZ), with a fallback to the registered symbolic device path.
 
 ## Rotation reference
 
-For the tested panel, the physical output was correct with an engine rotation of 180°. The UI maps its 0° selection to that output orientation. The browser preview has a separate CSS 180° correction; preview and panel orientation must be validated independently.
+The tested panel displayed correctly with engine rotation set to 180°. The app maps the UI's 0° selection to that engine value. Browser preview orientation is corrected independently using CSS.
 
-## Repository status
+## Import the full source and publish a release
 
-The Go source import is in progress. The files currently committed are a partial source snapshot and **are not yet a complete buildable tree**. The remaining image-processing sources, embedded font assets, and related support files must be committed before running the build.
+1. Download the source archive and `import-and-release.ps1` from this repository's companion instructions.
+2. Run the script in PowerShell, passing the downloaded ZIP path:
+   `powershell -ExecutionPolicy Bypass -File .\import-and-release.ps1 -ArchivePath "$HOME\Downloads\lcdlite-preview-fixed-src.zip"`
+3. The script clones this repository, replaces the partial `lcdlite` folder with the complete source tree, commits and pushes it, then pushes tag `v0.1.0`.
+4. GitHub Actions runs `go test ./...`, builds a Windows GUI executable with Go 1.24, and publishes the EXE plus SHA-256 checksum as a GitHub Release.
 
-## Development
+The release is published only if tests and the Windows build both succeed.
 
-Once the full source tree is present:
+## Current status
 
-```sh
-go test ./...
-```
-
-Build configuration and release packaging will be added after the source import is complete.
+The repository currently contains a partial source import and release automation. The full source tree and first EXE release are not published yet; the import script completes that step from the supplied source archive.
