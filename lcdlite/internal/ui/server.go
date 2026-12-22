@@ -10,6 +10,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"reflect"
 	"path/filepath"
 	"strings"
 	"time"
@@ -176,6 +177,7 @@ func (s *Server) setConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body := http.MaxBytesReader(w, r.Body, 1<<20)
+	previousPlaylist := s.E.Cfg.Get().Playlist
 	var incoming config.Config
 	if err := json.NewDecoder(body).Decode(&incoming); err != nil {
 		http.Error(w, "invalid config JSON: "+err.Error(), http.StatusBadRequest)
@@ -222,6 +224,9 @@ func (s *Server) setConfig(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		http.Error(w, err.Error(), 500)
 		return
+	}
+	if !reflect.DeepEqual(previousPlaylist, s.E.Cfg.Get().Playlist) {
+		s.E.ResetPlaylistTimer()
 	}
 	s.E.Reload()
 	writeJSON(w, map[string]bool{"ok": true})
