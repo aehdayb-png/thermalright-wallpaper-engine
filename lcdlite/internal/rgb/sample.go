@@ -39,7 +39,7 @@ func SampleJPEG(data []byte) (uint8, uint8, uint8, error) {
 	}
 	var best *bucket
 	for _, v := range hist { if best == nil || v.count > best.count { best = v } }
-	if best == nil { return 0,0,0,jpeg.ErrFormat }
+	if best == nil { return 0,0,0,errors.New("empty JPEG frame") }
 	n := best.count
 	return uint8(best.r/n), uint8(best.g/n), uint8(best.b/n), nil
 }
