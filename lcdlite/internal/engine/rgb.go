@@ -24,6 +24,7 @@ func (e *Engine) rgbLoop() {
 	var client *rgb.Client
 	var devices []rgb.Device
 	var lastAttempt time.Time
+	var lastHealthCheck time.Time
 	var lastVersion int64
 	var lastSelection string
 	var lastUpdate time.Time
@@ -36,6 +37,7 @@ func (e *Engine) rgbLoop() {
 		if client != nil { _ = client.Close(); client = nil }
 		devices = nil
 		lastVersion, lastSelection = 0, ""
+		lastHealthCheck = time.Time{}
 		e.setRGBState(false, "", "", nil)
 	}
 
@@ -72,8 +74,19 @@ func (e *Engine) rgbLoop() {
 			}
 			client = c
 			devices = client.Devices()
+			lastHealthCheck = time.Now()
 			lastVersion, lastSelection = 0, ""
 			e.setRGBState(true, "", "", devices)
+		}
+
+		if time.Since(lastHealthCheck) >= 5*time.Second {
+			if err := client.Ping(); err != nil {
+				lastAttempt = time.Now()
+				closeClient()
+				e.setRGBState(false, err.Error(), "", nil)
+				continue
+			}
+			lastHealthCheck = time.Now()
 		}
 
 		selectionKey := strings.Join(cfg.Selected, "\x00")
