@@ -24,7 +24,7 @@ import (
 	"lcdlite/internal/usb"
 )
 
-const Version = "0.7.0"
+const Version = "0.7.1"
 
 // Status is what the UI shows.
 type Status struct {
