@@ -12,6 +12,7 @@ import (
 	"image/jpeg"
 	_ "image/png"
 	"io"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -58,9 +59,19 @@ func OpenLibrary(dir string) (*Library, error) {
 		}
 	}
 	l := &Library{dir: dir}
-	if b, err := os.ReadFile(filepath.Join(dir, "library.json")); err == nil {
-		if err := json.Unmarshal(b, &l.items); err != nil {
-			return nil, fmt.Errorf("decode wallpaper library: %w", err)
+	metaPath := filepath.Join(dir, "library.json")
+	b, err := os.ReadFile(metaPath)
+	if err == nil {
+		if decodeErr := json.Unmarshal(b, &l.items); decodeErr != nil {
+			backup, backupErr := backupCorruptLibrary(metaPath)
+			if backupErr != nil {
+				return nil, fmt.Errorf("wallpaper library is corrupt (%v) and could not be backed up: %w", decodeErr, backupErr)
+			}
+			log.Printf("wallpaper library is corrupt; moved it to %s and started an empty library: %v", backup, decodeErr)
+			l.items = []Item{}
+			if err := l.saveLocked(); err != nil {
+				return nil, fmt.Errorf("save empty wallpaper library after recovery: %w", err)
+			}
 		}
 	} else if !os.IsNotExist(err) {
 		return nil, fmt.Errorf("read wallpaper library: %w", err)
@@ -74,6 +85,24 @@ func OpenLibrary(dir string) (*Library, error) {
 	}
 	l.items = keep
 	return l, nil
+}
+
+
+// backupCorruptLibrary preserves damaged metadata before the library is reset.
+func backupCorruptLibrary(path string) (string, error) {
+	backup := path + ".bad"
+	for i := 1; ; i++ {
+		if _, err := os.Stat(backup); os.IsNotExist(err) {
+			break
+		} else if err != nil {
+			return "", err
+		}
+		backup = fmt.Sprintf("%s.bad.%d", path, i)
+	}
+	if err := os.Rename(path, backup); err != nil {
+		return "", err
+	}
+	return backup, nil
 }
 
 // saveLocked atomically replaces library.json. The caller must hold l.mu.

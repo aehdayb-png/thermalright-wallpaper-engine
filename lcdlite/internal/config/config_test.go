@@ -52,3 +52,44 @@ func TestConcurrentUpdatesPersistValidJSON(t *testing.T) {
 		t.Fatalf("persisted brightness out of range: %d", got)
 	}
 }
+
+func TestOpenPreservesCorruptConfig(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.json")
+	broken := []byte(`{"brightness":`)
+	if err := os.WriteFile(path, broken, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	store, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := store.Get().Brightness; got != 100 {
+		t.Fatalf("default brightness = %d, want 100", got)
+	}
+	if got, err := os.ReadFile(path + ".bad"); err != nil {
+		t.Fatalf("corrupt backup missing: %v", err)
+	} else if string(got) != string(broken) {
+		t.Fatalf("backup changed: %q", got)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("fresh config was not written: %v", err)
+	}
+}
+
+func TestOpenKeepsMultipleCorruptConfigBackups(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.json")
+	for _, name := range []string{path + ".bad", path} {
+		if err := os.WriteFile(name, []byte("{"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := Open(dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path + ".bad.1"); err != nil {
+		t.Fatalf("second corrupt backup missing: %v", err)
+	}
+}

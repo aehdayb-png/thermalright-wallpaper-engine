@@ -350,3 +350,28 @@ func TestFrameDeadlineDoesNotAccumulateSendTime(t *testing.T) {
 		t.Fatal("next frame should be due 20 ms after the simulated USB write")
 	}
 }
+
+func TestOpenLibraryPreservesCorruptMetadata(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "library.json")
+	broken := []byte(`[{"id":`)
+	if err := os.WriteFile(path, broken, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	lib, err := OpenLibrary(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if items := lib.List(); len(items) != 0 {
+		t.Fatalf("recovered library has %d items, want empty", len(items))
+	}
+	if got, err := os.ReadFile(path + ".bad"); err != nil {
+		t.Fatalf("corrupt backup missing: %v", err)
+	} else if string(got) != string(broken) {
+		t.Fatalf("backup changed: %q", got)
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != "[]" {
+		t.Fatalf("fresh empty library = %q, err %v", got, err)
+	}
+}

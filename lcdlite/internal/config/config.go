@@ -5,6 +5,8 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"sync"
@@ -99,13 +101,39 @@ func Open(dir string) (*Store, error) {
 		return nil, err
 	}
 	s := &Store{path: filepath.Join(dir, "config.json"), c: Default()}
-	if b, err := os.ReadFile(s.path); err == nil {
-		var c Config
-		if json.Unmarshal(b, &c) == nil {
-			s.c = merge(Default(), c)
+	b, err := os.ReadFile(s.path)
+	if err == nil {
+		var saved Config
+		if decodeErr := json.Unmarshal(b, &saved); decodeErr != nil {
+			backup, backupErr := backupCorrupt(s.path)
+			if backupErr != nil {
+				return nil, fmt.Errorf("config is corrupt (%v) and could not be backed up: %w", decodeErr, backupErr)
+			}
+			log.Printf("config is corrupt; moved it to %s and loaded defaults: %v", backup, decodeErr)
+		} else {
+			s.c = merge(Default(), saved)
 		}
+	} else if !os.IsNotExist(err) {
+		return nil, fmt.Errorf("read config: %w", err)
 	}
 	return s, s.save()
+}
+
+// backupCorrupt preserves an unreadable settings file before defaults are written.
+func backupCorrupt(path string) (string, error) {
+	backup := path + ".bad"
+	for i := 1; ; i++ {
+		if _, err := os.Stat(backup); os.IsNotExist(err) {
+			break
+		} else if err != nil {
+			return "", err
+		}
+		backup = fmt.Sprintf("%s.bad.%d", path, i)
+	}
+	if err := os.Rename(path, backup); err != nil {
+		return "", err
+	}
+	return backup, nil
 }
 
 // merge fills zero values of c with defaults d for fields that must not be zero.
