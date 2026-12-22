@@ -11,7 +11,6 @@ import (
 	"image/gif"
 	"os"
 	"path/filepath"
-	"sync"
 	"time"
 	"lcdlite/internal/img"
 )
