@@ -131,3 +131,11 @@ func TestLegacyConfigReceivesRGBDefaults(t *testing.T) {
 		t.Fatalf("unexpected RGB defaults: %+v",got)
 	}
 }
+
+func TestGetCopiesRGBDeviceSelection(t *testing.T) {
+	store,err:=Open(t.TempDir());if err!=nil{t.Fatal(err)}
+	if err:=store.Update(func(c *Config){c.RGB.Selected=[]string{"board"}});err!=nil{t.Fatal(err)}
+	got:=store.Get()
+	got.RGB.Selected[0]="changed"
+	if store.Get().RGB.Selected[0]!="board"{t.Fatal("Get returned the mutable RGB selection slice")}
+}
