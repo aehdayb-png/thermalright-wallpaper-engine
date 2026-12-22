@@ -18,28 +18,68 @@ nput type="range" data-k="x" min="0" max="1" step="0.005" value="${w.x}"><output
   });
 }
 
+let previewMode='probe';
 function setPreviewStatus(label,state='live'){
   const el=$('#previewState');
   el.className='preview-state'+(state?' '+state:'');
   $('#previewLabel').textContent=label;
 }
+function showPreviewMessage(message){
+  const img=$('#prev'), note=$('#previewMessage');
+  img.style.visibility='hidden';
+  note.textContent=message;
+  note.hidden=false;
+}
+function previewImageLoaded(){
+  $('#prev').style.visibility='visible';
+  $('#previewMessage').hidden=true;
+  if(previewPaused)return;
+  if(previewMode==='probe'){
+    previewMode='stream';
+    setPreviewStatus('Connecting stream','connecting');
+    $('#prev').src='/api/preview.mjpg?t='+Date.now();
+  }else if(previewMode==='snapshot'){
+    setPreviewStatus('Live · compatibility mode','live');
+    clearTimeout(previewRetry);
+    previewRetry=setTimeout(connectSnapshot,250);
+  }else{
+    setPreviewStatus('Live','live');
+  }
+}
+function connectSnapshot(){
+  if(previewPaused)return;
+  previewMode='snapshot';
+  $('#prev').src='/api/preview.jpg?t='+Date.now();
+}
 function connectPreview(){
   if(previewPaused)return;
-  setPreviewStatus('Connecting','connecting');
-  $('#prev').src='/api/preview.mjpg?t='+Date.now();
+  clearTimeout(previewRetry);
+  previewMode='probe';
+  setPreviewStatus('Checking preview','connecting');
+  showPreviewMessage('Waiting for the first rendered frame…');
+  $('#prev').src='/api/preview.jpg?t='+Date.now();
 }
-$('#prev').addEventListener('load',()=>{if(!previewPaused)setPreviewStatus('Live','live')});
+$('#prev').addEventListener('load',previewImageLoaded);
 $('#prev').addEventListener('error',()=>{
   if(previewPaused)return;
-  setPreviewStatus('Reconnecting','error');
   clearTimeout(previewRetry);
-  previewRetry=setTimeout(connectPreview,1000);
+  if(previewMode==='stream'){
+    // Some browser/image-decoder combinations reject MJPEG. Fall back to
+    // ordinary JPEG snapshots without affecting LCD playback.
+    setPreviewStatus('Switching preview mode','connecting');
+    connectSnapshot();
+    return;
+  }
+  showPreviewMessage('Preview frame unavailable. Retrying…');
+  setPreviewStatus('Preview unavailable','error');
+  previewRetry=setTimeout(connectPreview,1200);
 });
 $('#previewToggle').onclick=()=>{
   previewPaused=!previewPaused;
   clearTimeout(previewRetry);
   if(previewPaused){
     $('#prev').removeAttribute('src');
+    showPreviewMessage('Preview paused');
     setPreviewStatus('Paused','paused');
     $('#previewToggle').textContent='Resume';
   }else{
