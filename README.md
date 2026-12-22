@@ -4,29 +4,32 @@ A Windows application for controlling wallpapers and media on compatible Thermal
 
 ## Implementation
 
-The current implementation is written in **Go**. We are keeping Go as the project language rather than rewriting the working application in Rust.
+The application is written in **Go**. Go remains the practical choice for this USB/image-streaming utility: the existing implementation is working, and a Rust rewrite would add risk without a meaningful user-visible benefit.
 
-## Current hardware support
+## Hardware verified during development
 
 - USB device: `VID_87AD` / `PID_70DB`
-- WinUSB discovery and device opening
-- LCD handshake and 1600×720 panel identification
-- Frame transmission and image rotation handling
+- Driver: WinUSB
+- Handshake: `PM=64`, `SUB=1`
+- Panel resolution: `1600×720`
+- Bulk endpoints: OUT `0x01` / IN `0x81`
 
-## Current status
+The Windows enumerator supports both `DeviceInterfaceGUIDs` (REG_MULTI_SZ) and `DeviceInterfaceGUID` (REG_SZ), with a fallback to the registered symbolic device path.
 
-The Go implementation has a working USB discovery fix and a UI rotation/preview correction. The preview correction still needs confirmation on the physical display before being considered fully verified.
+## Rotation reference
 
-## Why Go
+For the tested panel, the physical output was correct with an engine rotation of 180°. The UI maps its 0° selection to that output orientation. The browser preview has a separate CSS 180° correction; preview and panel orientation must be validated independently.
 
-Rust can produce smaller and more memory-efficient binaries, but the current Go application is already compact and working. For this USB/image-streaming utility, a rewrite would add risk without a meaningful user-visible benefit. Go remains the practical choice for development and maintenance.
+## Repository status
+
+The Go source import is in progress. The files currently committed are a partial source snapshot and **are not yet a complete buildable tree**. The remaining image-processing sources, embedded font assets, and related support files must be committed before running the build.
 
 ## Development
 
-The source uses Go modules. Run tests with:
+Once the full source tree is present:
 
 ```sh
 go test ./...
 ```
 
-Build the Windows application with the project's documented build configuration once the source tree is added.
+Build configuration and release packaging will be added after the source import is complete.
