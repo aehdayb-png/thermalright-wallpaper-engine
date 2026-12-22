@@ -6,7 +6,7 @@ function bindSeg(id,get,set,num){
   return()=>[...el.children].forEach(b=>b.classList.toggle('on',(num?+b.dataset.v:b.dataset.v)===get()));
 }
 let painters=[];
-function paint(){painters.forEach(f=>f());renderItems();renderWidgets();renderHeader()}
+function paint(){painters.forEach(f=>f());renderItems();renderWidgets();renderHeader();renderRGB()}
 
 function setup(){
   const c=()=>S.config;
@@ -20,6 +20,8 @@ function setup(){
     bindCheck('plOn',()=>c().playlist.enabled,v=>c().playlist.enabled=v),
     bindRange('plInt',()=>c().playlist.intervalSec,v=>c().playlist.intervalSec=v),
     bindCheck('plShuf',()=>c().playlist.shuffle,v=>c().playlist.shuffle=v),
+    bindCheck('rgbOn',()=>c().rgb.enabled,v=>c().rgb.enabled=v),
+    bindRange('rgbUpdateMs',()=>c().rgb.updateMs,v=>c().rgb.updateMs=v),
     bindCheck('nOn',()=>c().night.enabled,v=>c().night.enabled=v),
     bindRange('nBr',()=>c().night.brightness,v=>c().night.brightness=v),
     bindCheck('openui',()=>c().openUi,v=>c().openUi=v),
@@ -36,6 +38,12 @@ function setup(){
     const el=$('#'+id);el.addEventListener('change',()=>{c()[key]=+el.value;save()});
     painters.push(()=>el.value=c()[key]);
   }
+  $('#rgbDevices').addEventListener('change',e=>{
+    const key=e.target.dataset.key;if(!key)return;
+    const selected=new Set(c().rgb.selected||[]);
+    if(e.target.checked)selected.add(key);else selected.delete(key);
+    c().rgb.selected=[...selected];save();renderRGB();
+  });
   const au=$('#auto');au.addEventListener('change',()=>api('/api/autostart',{enabled:au.checked}).catch(e=>{toast(e.message);au.checked=!au.checked}));
   painters.push(()=>au.checked=S.autostart);
 }
