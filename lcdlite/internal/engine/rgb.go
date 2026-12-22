@@ -82,7 +82,7 @@ func (e *Engine) rgbLoop() {
 		selectionKey := strings.Join(selected, "\x00")
 		if selectionKey == "" {
 			lastSelection = ""
-			lastVersion, _ = e.PreviewFrame()
+			_, lastVersion = e.PreviewFrame()
 			e.setRGBState(true, "Choose at least one detected device.", "", devices)
 		} else {
 			jpeg, version := e.PreviewFrame()
