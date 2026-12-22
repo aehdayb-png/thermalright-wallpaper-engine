@@ -3,44 +3,34 @@
 package main
 
 import (
+	"fmt"
 	"os"
-	"path/filepath"
+	"os/exec"
 
-	"golang.org/x/sys/windows/registry"
+	"lcdlite/internal/procutil"
 )
 
-const runKey = `Software\Microsoft\Windows\CurrentVersion\Run`
-const runName = "LCDLite"
+const runKey = `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
 
 func autostartEnabled() bool {
-	k, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.QUERY_VALUE)
-	if err != nil {
-		return false
-	}
-	defer k.Close()
-	_, _, err = k.GetStringValue(runName)
-	return err == nil
+	return procutil.Hide(exec.Command("reg", "query", runKey, "/v", "LCDLite")).Run() == nil
 }
 
-func setAutostart(enabled bool) error {
-	k, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.SET_VALUE)
-	if err != nil {
-		k, _, err = registry.CreateKey(registry.CURRENT_USER, runKey, registry.SET_VALUE)
-		if err != nil {
-			return err
-		}
-	}
-	defer k.Close()
-	if !enabled {
-		return k.DeleteValue(runName)
+func setAutostart(on bool) error {
+	if !on {
+		_ = procutil.Hide(exec.Command("reg", "delete", runKey, "/v", "LCDLite", "/f")).Run()
+		return nil
 	}
 	exe, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	exe, err = filepath.Abs(exe)
+	out, err := procutil.Hide(exec.Command("reg", "add", runKey, "/v", "LCDLite", "/t", "REG_SZ",
+		"/d", fmt.Sprintf(`"%s" --minimized`, exe), "/f")).CombinedOutput()
 	if err != nil {
-		return err
+		return fmt.Errorf("reg add failed: %s", out)
 	}
-	return k.SetStringValue(runName, `"`+exe+`" --minimized`)
+	return nil
 }
+
+var _ = fmt.Sprint
