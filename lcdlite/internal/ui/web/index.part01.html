@@ -12,6 +12,8 @@ header{display:flex;gap:10px;align-items:center;padding:13px clamp(14px,3vw,30px
 header h1{font-size:16px;margin:0;font-weight:700;letter-spacing:-.025em}
 .pill{padding:3px 10px;border-radius:99px;font-size:12px;background:#222a35;color:var(--mu)}
 .pill.ok{background:#12301f;color:var(--ok)} .pill.bad{background:#3a1717;color:var(--bad)}
+.pill.rotation-live{background:#123b31;border-color:#286b58;color:var(--ok)}
+.pill.rotation-wait{background:#382e1a;border-color:#80652d;color:var(--warn)}
 .sp{flex:1}
 button,select,input[type=text],input[type=search],input[type=time],input[type=number]{background:#202734;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font:inherit}
 button{cursor:pointer;transition:border-color .15s,background .15s,transform .15s}button:hover{border-color:var(--ac)}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--ac);outline-offset:2px} button.pri{background:var(--ac);border-color:var(--ac);color:#fff}
@@ -130,6 +132,7 @@ button.pri{background:linear-gradient(135deg,#3689ed,#5ba9ff)}
 <header>
   <h1>Thermalright Wallpaper Engine</h1>
   <span id="conn" class="pill">starting…</span>
+  <span id="rotationPill" class="pill">Rotation off</span>
   <span id="res" class="pill"></span>
   <span id="fps" class="pill"></span>
   <span class="sp"></span>
