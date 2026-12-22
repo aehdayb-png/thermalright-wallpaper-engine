@@ -23,7 +23,7 @@ import (
 	"lcdlite/internal/usb"
 )
 
-const Version = "1.0.0"
+const Version = "0.2.0"
 
 // Status is what the UI shows.
 type Status struct {
@@ -459,9 +459,6 @@ func (e *Engine) frameProducer(ctx context.Context, frames chan<- []byte, w, h i
 			wait = time.Until(nextFrameAt)
 			if wait < 0 {
 				wait = 0
-			}
-			if wait > 300*time.Millisecond {
-				wait = 300 * time.Millisecond
 			}
 		}
 		timer := time.NewTimer(wait)
