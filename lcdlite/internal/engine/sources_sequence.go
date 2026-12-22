@@ -32,19 +32,40 @@ type seqSource struct {
 	idx  seqIndex
 	i    int
 	kind string
+	buf  []byte
 }
 
 func (s *seqSource) Size() (int, int) { return s.idx.W, s.idx.H }
 func (s *seqSource) Kind() string     { return s.kind }
-func (s *seqSource) Close()           { s.f.Close() }
+func (s *seqSource) Close()           { _ = s.f.Close() }
+
+func (s *seqSource) read(fr seqFrame) []byte {
+	if cap(s.buf) < fr.Len {
+		s.buf = make([]byte, fr.Len)
+	} else {
+		s.buf = s.buf[:fr.Len]
+	}
+	n, err := s.f.ReadAt(s.buf, fr.Off)
+	if err != nil || n != fr.Len {
+		return nil
+	}
+	return s.buf
+}
+
+func (s *seqSource) Preview(time.Time) []byte {
+	if len(s.idx.Frames) == 0 {
+		return nil
+	}
+	return s.read(s.idx.Frames[0])
+}
+
 func (s *seqSource) Next(time.Time) ([]byte, time.Duration) {
-	fr := s.idx.Frames[s.i]
-	s.i = (s.i + 1) % len(s.idx.Frames)
-	buf := make([]byte, fr.Len)
-	if _, err := s.f.ReadAt(buf, fr.Off); err != nil {
+	if len(s.idx.Frames) == 0 {
 		return nil, time.Second
 	}
-	return buf, time.Duration(fr.DelayMs) * time.Millisecond
+	fr := s.idx.Frames[s.i]
+	s.i = (s.i + 1) % len(s.idx.Frames)
+	return s.read(fr), time.Duration(fr.DelayMs) * time.Millisecond
 }
 
 func openSeq(cacheDir, key, kind string) (Source, bool) {
