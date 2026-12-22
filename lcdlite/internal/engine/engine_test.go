@@ -235,3 +235,32 @@ func TestPreviewFrameVersionsStayMonotonic(t *testing.T) {
 		t.Fatalf("got preview version %d, want %d", version, workers)
 	}
 }
+
+func TestOfferLatestFrameReplacesStaleQueueEntry(t *testing.T) {
+	frames := make(chan []byte, 1)
+	if dropped := offerLatestFrame(frames, []byte("old")); dropped {
+		t.Fatal("first frame should not be dropped")
+	}
+	if dropped := offerLatestFrame(frames, []byte("new")); !dropped {
+		t.Fatal("replacing a queued stale frame should be counted")
+	}
+	got := <-frames
+	if string(got) != "new" {
+		t.Fatalf("queue retained %q, want newest frame", got)
+	}
+}
+
+func TestFrameDeadlineDoesNotAccumulateSendTime(t *testing.T) {
+	start := time.Unix(100, 0)
+	firstDue := nextFrameDeadline(time.Time{}, start, 40*time.Millisecond)
+	// Pretend USB blocked for 60 ms. The next frame remains anchored to the
+	// previous media deadline instead of adding another 40 ms after the write.
+	nextDue := nextFrameDeadline(firstDue, start.Add(60*time.Millisecond), 40*time.Millisecond)
+	want := start.Add(80 * time.Millisecond)
+	if !nextDue.Equal(want) {
+		t.Fatalf("next deadline %v, want %v", nextDue, want)
+	}
+	if !nextDue.After(start.Add(60 * time.Millisecond)) {
+		t.Fatal("next frame should be due 20 ms after the simulated USB write")
+	}
+}
