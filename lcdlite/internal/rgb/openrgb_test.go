@@ -24,7 +24,7 @@ func TestParseDeviceProtocol1(t *testing.T) {
 	b=put16(b,1) // modes
 	b=put32(b,0) // active mode
 	b=putString(b,"Static")
-	for i:=0;i<8;i++ { b=put32(b,0) } // protocol v1 mode fields
+	for i:=0;i<9;i++ { b=put32(b,0) } // protocol v1 mode fields
 	b=put16(b,0) // mode colors
 	b=put16(b,1) // zones
 	b=putString(b,"ARGB Header 1")
