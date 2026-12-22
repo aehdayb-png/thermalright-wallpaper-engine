@@ -45,6 +45,24 @@ func videoFilter(p Params, lw, lh int) string {
 	return strings.Join(f, ",")
 }
 
+func validateVideoOutput(frames int, stderr string, waitErr error) error {
+	if waitErr != nil {
+		detail := strings.TrimSpace(stderr)
+		if detail != "" {
+			return fmt.Errorf("ffmpeg failed after %d frames: %s: %w", frames, detail, waitErr)
+		}
+		return fmt.Errorf("ffmpeg failed after %d frames: %w", frames, waitErr)
+	}
+	if frames == 0 {
+		detail := strings.TrimSpace(stderr)
+		if detail != "" {
+			return fmt.Errorf("ffmpeg produced no frames: %s", detail)
+		}
+		return errors.New("ffmpeg produced no frames")
+	}
+	return nil
+}
+
 func buildVideo(ctx context.Context, p Params) (Source, error) {
 	key := p.cacheKey()
 	if s, ok := openSeq(p.CacheDir, key, "video"); ok {
@@ -133,9 +151,9 @@ func buildVideo(ctx context.Context, p Params) (Source, error) {
 		sw.abort()
 		return nil, ctx.Err()
 	}
-	if frames == 0 {
+	if err := validateVideoOutput(frames, stderr.String(), werr); err != nil {
 		sw.abort()
-		return nil, fmt.Errorf("ffmpeg produced no frames: %s %v", strings.TrimSpace(stderr.String()), werr)
+		return nil, err
 	}
 	if err := sw.commit(); err != nil {
 		return nil, err

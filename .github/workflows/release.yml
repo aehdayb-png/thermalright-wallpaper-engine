@@ -26,7 +26,7 @@ jobs:
           cache-dependency-path: lcdlite/go.mod
       - name: Run tests
         working-directory: lcdlite
-        run: go test ./...
+        run: go test -race ./...
 
   build:
     name: Build Windows executable

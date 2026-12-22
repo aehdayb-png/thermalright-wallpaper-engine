@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"lcdlite/internal/img"
+	"lcdlite/internal/persist"
 	"lcdlite/internal/procutil"
 )
 
@@ -58,7 +59,11 @@ func OpenLibrary(dir string) (*Library, error) {
 	}
 	l := &Library{dir: dir}
 	if b, err := os.ReadFile(filepath.Join(dir, "library.json")); err == nil {
-		_ = json.Unmarshal(b, &l.items)
+		if err := json.Unmarshal(b, &l.items); err != nil {
+			return nil, fmt.Errorf("decode wallpaper library: %w", err)
+		}
+	} else if !os.IsNotExist(err) {
+		return nil, fmt.Errorf("read wallpaper library: %w", err)
 	}
 	// drop entries whose file vanished
 	keep := l.items[:0]
@@ -71,9 +76,13 @@ func OpenLibrary(dir string) (*Library, error) {
 	return l, nil
 }
 
-func (l *Library) save() {
-	b, _ := json.MarshalIndent(l.items, "", " ")
-	_ = os.WriteFile(filepath.Join(l.dir, "library.json"), b, 0o644)
+// saveLocked atomically replaces library.json. The caller must hold l.mu.
+func (l *Library) saveLocked() error {
+	b, err := json.MarshalIndent(l.items, "", "  ")
+	if err != nil {
+		return err
+	}
+	return persist.Write(filepath.Join(l.dir, "library.json"), b, 0o600)
 }
 
 func (l *Library) List() []Item {
@@ -131,7 +140,10 @@ func (l *Library) Add(name string, r io.Reader) (Item, error) {
 		return Item{}, err
 	}
 	n, err := io.Copy(f, io.LimitReader(r, maxUpload+1))
-	f.Close()
+	closeErr := f.Close()
+	if err == nil {
+		err = closeErr
+	}
 	if err != nil || n > maxUpload {
 		os.Remove(dst)
 		if err == nil {
@@ -144,6 +156,7 @@ func (l *Library) Add(name string, r io.Reader) (Item, error) {
 		png := filepath.Join(l.dir, "files", id+".png")
 		if out, err := procutil.Hide(exec.Command(FindFFmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-i", dst, "-frames:v", "1", png)).CombinedOutput(); err != nil {
 			os.Remove(dst)
+			os.Remove(png)
 			return Item{}, fmt.Errorf("ffmpeg could not convert the image: %s", strings.TrimSpace(string(out)))
 		}
 		os.Remove(dst)
@@ -155,7 +168,13 @@ func (l *Library) Add(name string, r io.Reader) (Item, error) {
 	}
 	l.mu.Lock()
 	l.items = append(l.items, it)
-	l.save()
+	if err := l.saveLocked(); err != nil {
+		l.items = l.items[:len(l.items)-1]
+		l.mu.Unlock()
+		_ = os.Remove(l.Path(it))
+		_ = os.Remove(l.ThumbPath(it.ID))
+		return Item{}, fmt.Errorf("save wallpaper library: %w", err)
+	}
 	l.mu.Unlock()
 	return it, nil
 }
@@ -227,25 +246,39 @@ func (l *Library) Delete(id string) error {
 	defer l.mu.Unlock()
 	for i, it := range l.items {
 		if it.ID == id {
+			previous := append([]Item(nil), l.items...)
+			l.items = append(l.items[:i], l.items[i+1:]...)
+			if err := l.saveLocked(); err != nil {
+				l.items = previous
+				return fmt.Errorf("save wallpaper library: %w", err)
+			}
 			_ = os.Remove(l.Path(it))
 			_ = os.Remove(l.ThumbPath(id))
-			l.items = append(l.items[:i], l.items[i+1:]...)
-			l.save()
 			return nil
 		}
 	}
 	return errors.New("no such wallpaper")
 }
 
-func (l *Library) Rename(id, name string) {
+func (l *Library) Rename(id, name string) error {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return errors.New("wallpaper name cannot be empty")
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	for i := range l.items {
-		if l.items[i].ID == id && strings.TrimSpace(name) != "" {
-			l.items[i].Name = strings.TrimSpace(name)
-			l.save()
+		if l.items[i].ID == id {
+			oldName := l.items[i].Name
+			l.items[i].Name = name
+			if err := l.saveLocked(); err != nil {
+				l.items[i].Name = oldName
+				return fmt.Errorf("save wallpaper library: %w", err)
+			}
+			return nil
 		}
 	}
+	return errors.New("no such wallpaper")
 }
 
 var (
