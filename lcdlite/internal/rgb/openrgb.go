@@ -80,10 +80,20 @@ func (c *Client) write(device,kind uint32,data []byte) error {
 	binary.LittleEndian.PutUint32(h[4:8],device)
 	binary.LittleEndian.PutUint32(h[8:12],kind)
 	binary.LittleEndian.PutUint32(h[12:16],uint32(len(data)))
-	if _,err:=c.conn.Write(h);err!=nil{return err}
-	if len(data)>0 { _,err:=c.conn.Write(data); return err }
+	if err:=writeAll(c.conn,h);err!=nil{return err}
+	if len(data)>0 { return writeAll(c.conn,data) }
 	return nil
 }
+func writeAll(w io.Writer, data []byte) error {
+	for len(data)>0 {
+		n,err:=w.Write(data)
+		if err!=nil{return err}
+		if n==0{return io.ErrShortWrite}
+		data=data[n:]
+	}
+	return nil
+}
+
 func (c *Client) read() (packet,error) {
 	var p packet
 	h:=make([]byte,16)
