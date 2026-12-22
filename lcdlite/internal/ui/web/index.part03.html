@@ -45,19 +45,19 @@ function renderHeader(){
   const rotation=$('#rotationStatus');
   const rotationPill=$('#rotationPill');
   if(rotationPill){
-    rotationPill.textContent=st.rotationActive?'Rotation ON':(st.rotationEnabled?'Rotation waiting':'Rotation OFF');
-    rotationPill.className='pill '+(st.rotationActive?'rotation-live':st.rotationEnabled?'rotation-wait':'');
+    rotationPill.textContent=st.rotationActive?(st.connected?'Rotation ON':'Rotation READY'):(st.rotationEnabled?'Rotation waiting':'Rotation OFF');
+    rotationPill.className='pill '+(st.rotationActive&&st.connected?'rotation-live':(st.rotationActive||st.rotationEnabled)?'rotation-wait':'');
   }
   if(rotation){
     const count=Number(st.rotationCount||0), enabled=!!st.rotationEnabled, running=!!st.rotationActive;
-    rotation.className='rotation-card'+(running?' running':enabled?' waiting':'');
+    rotation.className='rotation-card'+(running&&st.connected?' running':(running||enabled)?' waiting':'');
     if(running){
-      $('#rotationTitle').textContent='Rotation is running';
+      $('#rotationTitle').textContent=st.connected?'Rotation is running':'Rotation scheduled · screen disconnected';
       const sec=Math.max(0,Number(st.rotationRemainingSec||0));
       $('#rotationCountdown').textContent='Next change in '+(sec>=60?Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0'):sec+'s');
       const interval=Number(st.rotationIntervalSec||0);
       const every=interval>=60?(interval/60)+' min':interval+' sec';
-      $('#rotationDetail').textContent=count+' wallpapers · every '+every+' · '+(S.config.playlist.shuffle?'Shuffle':'In order');
+      $('#rotationDetail').textContent=count+' wallpapers · every '+every+' · '+(S.config.playlist.shuffle?'Shuffle':'In order')+(st.connected?'':' · LCD updates when the device reconnects');
     }else if(enabled&&count<2){
       $('#rotationTitle').textContent=count===0?'Add wallpapers to rotate':'Add one more wallpaper';
       $('#rotationCountdown').textContent='Waiting';
