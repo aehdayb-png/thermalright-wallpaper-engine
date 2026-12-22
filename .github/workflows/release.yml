@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - "release/*"
     tags:
       - "v*"
   pull_request:
@@ -51,12 +52,18 @@ jobs:
           $file = "dist/Thermalright-Wallpaper-Engine.exe"
           $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
           "$hash  Thermalright-Wallpaper-Engine.exe" | Set-Content "dist/SHA256SUMS.txt"
+      - name: Select release tag
+        id: release_tag
+        if: startsWith(github.ref, 'refs/heads/release/')
+        shell: bash
+        run: echo "tag=${GITHUB_REF_NAME#release/}" >> "$GITHUB_OUTPUT"
       - name: Publish GitHub release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/release/')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_name }}
-          name: Thermalright Wallpaper Engine ${{ github.ref_name }}
+          tag_name: ${{ steps.release_tag.outputs.tag || github.ref_name }}
+          target_commitish: main
+          name: Thermalright Wallpaper Engine ${{ steps.release_tag.outputs.tag || github.ref_name }}
           generate_release_notes: true
           files: |
             lcdlite/dist/Thermalright-Wallpaper-Engine.exe
