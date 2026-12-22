@@ -1,0 +1,16 @@
+Source snapshot imported into the GitHub repository.
+
+Hardware confirmed during development:
+- USB VID/PID: 87AD:70DB
+- Driver: WinUSB
+- Interface handshake: PM=64, SUB=1
+- Panel resolution: 1600x720
+- Bulk endpoints: OUT 0x01 / IN 0x81
+
+The Windows USB enumerator handles both DeviceInterfaceGUIDs (REG_MULTI_SZ)
+and DeviceInterfaceGUID (REG_SZ), and falls back to the registered SymbolicName.
+
+Rotation reference:
+- UI 0° maps to the tested panel output rotation of 180°.
+- The live browser preview has its own CSS 180° correction.
+- Preview and physical-panel orientation must be validated independently.
