@@ -1,0 +1,281 @@
+package engine
+
+import (
+	"bytes"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"image"
+	"image/gif"
+	"image/jpeg"
+	_ "image/png"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"lcdlite/internal/img"
+	"lcdlite/internal/procutil"
+)
+
+// Item is one wallpaper in the library.
+type Item struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	File  string `json:"file"`
+	Kind  string `json:"kind"` // image, gif, video
+	W     int    `json:"w"`
+	H     int    `json:"h"`
+	Added int64  `json:"added"`
+	Thumb bool   `json:"thumb"`
+}
+
+type Library struct {
+	mu    sync.Mutex
+	dir   string
+	items []Item
+}
+
+var (
+	imageExts = map[string]bool{".png": true, ".jpg": true, ".jpeg": true}
+	videoExts = map[string]bool{".mp4": true, ".mkv": true, ".webm": true, ".avi": true, ".mov": true, ".m4v": true, ".wmv": true}
+	// formats Go cannot decode but ffmpeg can turn into PNG on import
+	convertExts = map[string]bool{".webp": true, ".bmp": true, ".avif": true, ".tif": true, ".tiff": true, ".heic": true, ".jfif": true}
+)
+
+const maxUpload = 3 << 30 // 3 GiB
+
+func OpenLibrary(dir string) (*Library, error) {
+	for _, d := range []string{"files", "thumbs"} {
+		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
+			return nil, err
+		}
+	}
+	l := &Library{dir: dir}
+	if b, err := os.ReadFile(filepath.Join(dir, "library.json")); err == nil {
+		_ = json.Unmarshal(b, &l.items)
+	}
+	// drop entries whose file vanished
+	keep := l.items[:0]
+	for _, it := range l.items {
+		if _, err := os.Stat(l.Path(it)); err == nil {
+			keep = append(keep, it)
+		}
+	}
+	l.items = keep
+	return l, nil
+}
+
+func (l *Library) save() {
+	b, _ := json.MarshalIndent(l.items, "", " ")
+	_ = os.WriteFile(filepath.Join(l.dir, "library.json"), b, 0o644)
+}
+
+func (l *Library) List() []Item {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return append([]Item(nil), l.items...)
+}
+
+func (l *Library) Get(id string) (Item, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, it := range l.items {
+		if it.ID == id {
+			return it, true
+		}
+	}
+	return Item{}, false
+}
+
+func (l *Library) Path(it Item) string { return filepath.Join(l.dir, "files", it.File) }
+func (l *Library) ThumbPath(id string) string {
+	return filepath.Join(l.dir, "thumbs", id+".jpg")
+}
+
+func newID() string {
+	b := make([]byte, 5)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// Add stores an uploaded file. name is the original file name.
+func (l *Library) Add(name string, r io.Reader) (Item, error) {
+	ext := strings.ToLower(filepath.Ext(name))
+	kind := ""
+	switch {
+	case ext == ".gif":
+		kind = "gif"
+	case imageExts[ext]:
+		kind = "image"
+	case videoExts[ext]:
+		kind = "video"
+	case convertExts[ext]:
+		kind = "convert"
+	default:
+		return Item{}, fmt.Errorf("unsupported file type %q (use PNG, JPG, GIF or a video; WebP/BMP need ffmpeg)", ext)
+	}
+	if (kind == "video" || kind == "convert") && FindFFmpeg() == "" {
+		return Item{}, errors.New("this file type needs ffmpeg: run `winget install Gyan.FFmpeg` or put ffmpeg.exe next to lcdlite.exe, then retry")
+	}
+	id := newID()
+	file := id + ext
+	dst := filepath.Join(l.dir, "files", file)
+	f, err := os.Create(dst)
+	if err != nil {
+		return Item{}, err
+	}
+	n, err := io.Copy(f, io.LimitReader(r, maxUpload+1))
+	f.Close()
+	if err != nil || n > maxUpload {
+		os.Remove(dst)
+		if err == nil {
+			err = errors.New("file larger than 3 GiB")
+		}
+		return Item{}, err
+	}
+	it := Item{ID: id, Name: strings.TrimSuffix(filepath.Base(name), ext), File: file, Kind: kind, Added: time.Now().Unix()}
+	if kind == "convert" {
+		png := filepath.Join(l.dir, "files", id+".png")
+		if out, err := procutil.Hide(exec.Command(FindFFmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-i", dst, "-frames:v", "1", png)).CombinedOutput(); err != nil {
+			os.Remove(dst)
+			return Item{}, fmt.Errorf("ffmpeg could not convert the image: %s", strings.TrimSpace(string(out)))
+		}
+		os.Remove(dst)
+		it.File, it.Kind = id+".png", "image"
+	}
+	if err := l.makeThumb(&it); err != nil {
+		os.Remove(l.Path(it))
+		return Item{}, err
+	}
+	l.mu.Lock()
+	l.items = append(l.items, it)
+	l.save()
+	l.mu.Unlock()
+	return it, nil
+}
+
+func (l *Library) makeThumb(it *Item) error {
+	var im image.Image
+	p := l.Path(*it)
+	switch it.Kind {
+	case "image", "gif":
+		f, err := os.Open(p)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		if it.Kind == "gif" {
+			g, err := gif.DecodeAll(f)
+			if err != nil || len(g.Image) == 0 {
+				return fmt.Errorf("not a valid GIF: %v", err)
+			}
+			im = g.Image[0]
+		} else {
+			im, _, err = image.Decode(f)
+			if err != nil {
+				return fmt.Errorf("could not decode image: %w", err)
+			}
+		}
+	case "video":
+		tmp := filepath.Join(l.dir, "thumbs", it.ID+"_raw.jpg")
+		defer os.Remove(tmp)
+		if err := procutil.Hide(exec.Command(FindFFmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-ss", "1", "-i", p, "-frames:v", "1", "-q:v", "4", tmp)).Run(); err != nil {
+			// very short clip: retry from the start
+			if err := procutil.Hide(exec.Command(FindFFmpeg(), "-hide_banner", "-loglevel", "error", "-y", "-i", p, "-frames:v", "1", "-q:v", "4", tmp)).Run(); err != nil {
+				return nil // no thumbnail, still usable
+			}
+		}
+		f, err := os.Open(tmp)
+		if err != nil {
+			return nil
+		}
+		defer f.Close()
+		if im, _, err = image.Decode(f); err != nil {
+			return nil
+		}
+	}
+	if im == nil {
+		return nil
+	}
+	it.W, it.H = im.Bounds().Dx(), im.Bounds().Dy()
+	rgba := img.ToRGBA(im)
+	tw := 360
+	th := tw * it.H / max(it.W, 1)
+	if th < 1 {
+		th = 1
+	}
+	small := img.Resample(rgba, rgba.Bounds(), tw, th)
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, small, &jpeg.Options{Quality: 72}); err != nil {
+		return err
+	}
+	if err := os.WriteFile(l.ThumbPath(it.ID), buf.Bytes(), 0o644); err != nil {
+		return err
+	}
+	it.Thumb = true
+	return nil
+}
+
+func (l *Library) Delete(id string) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for i, it := range l.items {
+		if it.ID == id {
+			_ = os.Remove(l.Path(it))
+			_ = os.Remove(l.ThumbPath(id))
+			l.items = append(l.items[:i], l.items[i+1:]...)
+			l.save()
+			return nil
+		}
+	}
+	return errors.New("no such wallpaper")
+}
+
+func (l *Library) Rename(id, name string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for i := range l.items {
+		if l.items[i].ID == id && strings.TrimSpace(name) != "" {
+			l.items[i].Name = strings.TrimSpace(name)
+			l.save()
+		}
+	}
+}
+
+var (
+	ffOnce sync.Once
+	ffPath string
+)
+
+// FindFFmpeg locates ffmpeg (next to the exe, in PATH, or the WinGet link folder). "" if absent.
+func FindFFmpeg() string {
+	ffOnce.Do(func() {
+		name := "ffmpeg"
+		if os.PathSeparator == '\\' {
+			name = "ffmpeg.exe"
+		}
+		var cands []string
+		if exe, err := os.Executable(); err == nil {
+			cands = append(cands, filepath.Join(filepath.Dir(exe), name))
+		}
+		if la := os.Getenv("LOCALAPPDATA"); la != "" {
+			cands = append(cands, filepath.Join(la, "Microsoft", "WinGet", "Links", name))
+		}
+		for _, c := range cands {
+			if st, err := os.Stat(c); err == nil && !st.IsDir() {
+				ffPath = c
+				return
+			}
+		}
+		if p, err := exec.LookPath(name); err == nil {
+			ffPath = p
+		}
+	})
+	return ffPath
+}
