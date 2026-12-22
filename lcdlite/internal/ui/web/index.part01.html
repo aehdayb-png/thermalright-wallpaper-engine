@@ -33,6 +33,11 @@ main{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(360px,.9fr);gap:1
 .preview-state.connecting:before{background:var(--mu)}
 #prevwrap{background:#05080d;border:1px solid #29364a;border-radius:12px;overflow:hidden;aspect-ratio:var(--ar,2.2222);display:flex;align-items:center;justify-content:center;box-shadow:inset 0 0 28px #0008}
 #prev{width:100%;height:100%;object-fit:contain;transform:rotate(180deg)}
+.now-playing{display:flex;align-items:center;gap:11px;padding:12px 2px 2px}
+.now-dot{width:9px;height:9px;flex:none;border-radius:50%;background:var(--ok);box-shadow:0 0 0 4px #45d6a022}
+.now-meta{display:flex;flex-direction:column;min-width:0}
+.now-meta small{font-size:10px;letter-spacing:.1em;color:var(--mu);font-weight:700}
+#nowPlaying{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .note{color:var(--mu);font-size:12px;margin-top:8px}
 .err{color:var(--bad);font-size:12px;margin-top:8px;white-space:pre-wrap}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
@@ -108,6 +113,7 @@ pre{white-space:pre-wrap;word-break:break-all;background:#0b0e13;border-radius:8
         </div>
       </div>
       <div id="prevwrap"><img id="prev" alt="Live panel preview" decoding="async"></div>
+      <div class="now-playing"><span class="now-dot"></span><div class="now-meta"><small>NOW ON YOUR LCD</small><strong id="nowPlaying">Loading wallpaper…</strong></div></div>
       <div id="build" class="note"></div>
       <div id="errs" class="err"></div>
     </div>
