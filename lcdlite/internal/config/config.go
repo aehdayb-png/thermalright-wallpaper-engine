@@ -185,7 +185,7 @@ func (s *Store) Get() Config {
 	defer s.mu.RUnlock()
 	c := s.c
 	c.Widgets = append([]Widget(nil), s.c.Widgets...)
-	c.Playlist.IDs = append([]string(nil), s.c.Playlist.IDs...)
+	c.Playlist.IDs = append([]string{}, s.c.Playlist.IDs...)
 	return c
 }
 
