@@ -137,7 +137,6 @@ func parseDevice(id uint32,b []byte,protocol uint32)(Device,error){
 	d.ID=id
 	size,e:=r.u32();if e!=nil{return d,e};if size!=uint32(len(b)){return d,fmt.Errorf("invalid OpenRGB device data size %d (received %d)",size,len(b))}
 	if _,e:=r.u32();e!=nil{return d,e} // controller type
-	var e error
 	if d.Name,e=r.str();e!=nil{return d,e}
 	if protocol>=1{if d.Vendor,e=r.str();e!=nil{return d,e}}
 	if d.Description,e=r.str();e!=nil{return d,e}
