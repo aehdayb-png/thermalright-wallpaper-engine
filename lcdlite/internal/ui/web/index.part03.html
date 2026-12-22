@@ -98,7 +98,7 @@ function renderHeader(){
   $('#about').textContent=`Thermalright Wallpaper Engine ${S.version} · PM ${st.pm} / SUB ${st.sub}${st.ffmpeg?' · ffmpeg found':' · ffmpeg not found (needed for video)'}`;
 }
 
-let rgbDeviceSignature='';
+let rgbDeviceSignature=null;
 function renderRGB(){
   if(!S)return;
   const cfg=S.config.rgb||{enabled:false,selected:[],updateMs:1200};
