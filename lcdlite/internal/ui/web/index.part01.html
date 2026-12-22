@@ -13,13 +13,24 @@ header h1{font-size:16px;margin:0;font-weight:650}
 .pill{padding:3px 10px;border-radius:99px;font-size:12px;background:#222a35;color:var(--mu)}
 .pill.ok{background:#12301f;color:var(--ok)} .pill.bad{background:#3a1717;color:var(--bad)}
 .sp{flex:1}
-button,select,input[type=text],input[type=time],input[type=number]{background:#202734;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font:inherit}
+button,select,input[type=text],input[type=search],input[type=time],input[type=number]{background:#202734;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font:inherit}
 button{cursor:pointer} button:hover{border-color:var(--ac)} button.pri{background:var(--ac);border-color:var(--ac);color:#fff}
 button.dng:hover{border-color:var(--bad);color:var(--bad)}
 main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;padding:16px 20px;max-width:1400px;margin:auto}
 @media(max-width:1000px){main{grid-template-columns:1fr}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
 .card h2{font-size:13px;margin:0 0 10px;color:var(--mu);text-transform:uppercase;letter-spacing:.06em;font-weight:600}
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.card-head h2{margin:0}
+.preview-controls{display:flex;align-items:center;gap:10px}
+.preview-state{display:flex;align-items:center;gap:6px;color:var(--ok);font-size:11px;white-space:nowrap}
+.preview-state:before{content:"";width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.preview-state.paused{color:var(--warn)}
+.preview-state.paused:before{background:var(--warn)}
+.preview-state.error{color:var(--bad)}
+.preview-state.error:before{background:var(--bad)}
+.preview-state.connecting{color:var(--mu)}
+.preview-state.connecting:before{background:var(--mu)}
 #prevwrap{background:#000;border-radius:10px;overflow:hidden;aspect-ratio:var(--ar,2.2222);display:flex;align-items:center;justify-content:center}
 #prev{width:100%;height:100%;object-fit:contain;transform:rotate(180deg)}
 .note{color:var(--mu);font-size:12px;margin-top:8px}
@@ -31,9 +42,13 @@ main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;
 .tile .nm{position:absolute;left:0;right:0;bottom:0;padding:14px 6px 4px;font-size:11px;background:linear-gradient(transparent,#000c);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tile .tag{position:absolute;top:5px;left:5px;font-size:10px;background:#000a;border-radius:5px;padding:1px 5px}
 .tile .x{position:absolute;top:4px;right:4px;display:none;padding:0 7px;line-height:20px}
-.tile:hover .x{display:block}
+.tile .rename{position:absolute;top:4px;right:34px;display:none;padding:0 7px;line-height:20px}
+.tile:hover .x,.tile:hover .rename{display:block}
 .tile .pl{position:absolute;top:5px;right:5px;display:none;background:#000a;border-radius:5px;padding:1px 5px;font-size:11px}
 .tile:hover .pl,.tile .pl.on{display:block}
+.library-tools{display:flex;align-items:center;gap:10px;margin:0 0 10px}
+.library-tools input{flex:1;min-width:0}
+.library-tools .note{margin:0;white-space:nowrap}
 .drop{border:2px dashed var(--line);border-radius:10px;padding:14px;text-align:center;color:var(--mu);margin-bottom:10px;cursor:pointer}
 .drop.over{border-color:var(--ac);color:var(--tx)}
 .row{display:grid;grid-template-columns:120px 1fr 54px;gap:10px;align-items:center;margin:8px 0}
@@ -67,8 +82,14 @@ pre{white-space:pre-wrap;word-break:break-all;background:#0b0e13;border-radius:8
 <main>
   <section>
     <div class="card">
-      <h2>Live preview</h2>
-      <div id="prevwrap"><img id="prev" alt=""></div>
+      <div class="card-head">
+        <h2>Live preview</h2>
+        <div class="preview-controls">
+          <span id="previewState" class="preview-state connecting"><span id="previewLabel">Connecting</span></span>
+          <button id="previewToggle" type="button">Pause</button>
+        </div>
+      </div>
+      <div id="prevwrap"><img id="prev" alt="Live panel preview" decoding="async"></div>
       <div id="build" class="note"></div>
       <div id="errs" class="err"></div>
     </div>
@@ -76,6 +97,10 @@ pre{white-space:pre-wrap;word-break:break-all;background:#0b0e13;border-radius:8
       <h2>Wallpapers</h2>
       <div id="drop" class="drop">Drop images, GIFs or videos here, or click to choose<br><span class="note">PNG · JPG · GIF · MP4/MKV/WebM (video needs ffmpeg)</span></div>
       <input id="file" type="file" multiple hidden accept="image/*,video/*,.mkv,.webp">
+      <div class="library-tools">
+        <input id="search" type="search" placeholder="Search wallpapers…" aria-label="Search wallpapers">
+        <span id="itemCount" class="note"></span>
+      </div>
       <div id="items" class="grid"></div>
     </div>
   </section>
