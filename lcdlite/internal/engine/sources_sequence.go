@@ -211,6 +211,9 @@ func buildGIF(ctx context.Context, p Params) (Source, error) {
 		}
 		p.progress(fmt.Sprintf("Encoding GIF %d/%d", i+1, len(g.Image)))
 	}
+	if err := sw.commit(); err != nil {
+		return nil, err
+	}
 	s, ok := openSeq(p.CacheDir, key, "gif")
 	if !ok {
 		return nil, errors.New("could not reopen GIF cache")
