@@ -18,7 +18,7 @@ nput type="range" data-k="x" min="0" max="1" step="0.005" value="${w.x}"><output
   });
 }
 
-let previewMode='probe';
+let previewMode='probe', previewStreamTimeout=null;
 function setPreviewStatus(label,state='live'){
   const el=$('#previewState');
   el.className='preview-state'+(state?' '+state:'');
@@ -37,12 +37,15 @@ function previewImageLoaded(){
   if(previewMode==='probe'){
     previewMode='stream';
     setPreviewStatus('Connecting stream','connecting');
+    clearTimeout(previewStreamTimeout);
+    previewStreamTimeout=setTimeout(()=>{if(!previewPaused&&previewMode==='stream'){setPreviewStatus('Using compatibility preview','connecting');connectSnapshot()}},2500);
     $('#prev').src='/api/preview.mjpg?t='+Date.now();
   }else if(previewMode==='snapshot'){
     setPreviewStatus('Live · compatibility mode','live');
     clearTimeout(previewRetry);
-    previewRetry=setTimeout(connectSnapshot,250);
+    previewRetry=setTimeout(connectSnapshot,500);
   }else{
+    clearTimeout(previewStreamTimeout);
     setPreviewStatus('Live','live');
   }
 }
@@ -54,6 +57,7 @@ function connectSnapshot(){
 function connectPreview(){
   if(previewPaused)return;
   clearTimeout(previewRetry);
+  clearTimeout(previewStreamTimeout);
   previewMode='probe';
   setPreviewStatus('Checking preview','connecting');
   showPreviewMessage('Waiting for the first rendered frame…');
@@ -77,6 +81,7 @@ $('#prev').addEventListener('error',()=>{
 $('#previewToggle').onclick=()=>{
   previewPaused=!previewPaused;
   clearTimeout(previewRetry);
+  clearTimeout(previewStreamTimeout);
   if(previewPaused){
     $('#prev').removeAttribute('src');
     showPreviewMessage('Preview paused');
