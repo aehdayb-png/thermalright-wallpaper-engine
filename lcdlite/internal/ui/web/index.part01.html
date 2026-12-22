@@ -44,8 +44,26 @@ main{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(360px,.9fr);gap:1
 .tile .x{position:absolute;top:4px;right:4px;display:none;padding:0 7px;line-height:20px}
 .tile .rename{position:absolute;top:4px;right:34px;display:none;padding:0 7px;line-height:20px}
 .tile:hover .x,.tile:hover .rename{display:block}
-.tile .pl{position:absolute;top:5px;right:5px;display:none;background:#000a;border-radius:5px;padding:1px 5px;font-size:11px}
-.tile:hover .pl,.tile .pl.on{display:block}
+.tile .pl{position:absolute;top:5px;right:5px;display:block;background:#111d2b;border:1px solid #5a6f89;border-radius:7px;padding:4px 8px;font-size:10px;font-weight:700;color:#c5d2e3;z-index:2}
+.tile .pl.on{background:#123b31;border-color:#2e9c79;color:#70e0b7}
+.tile .nm{padding-right:8px}
+.tile .x,.tile .rename{top:auto;bottom:4px;z-index:3}
+.rotation-card{border:1px solid var(--line);border-radius:13px;padding:13px 14px;margin:10px 0 14px;background:linear-gradient(110deg,#17283b,#111b28)}
+.rotation-card.running{border-color:#286b58;background:linear-gradient(110deg,#12352d,#111f25)}
+.rotation-card.waiting{border-color:#80652d;background:linear-gradient(110deg,#382e1a,#1e2022)}
+.rotation-top{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.rotation-dot{width:9px;height:9px;border-radius:50%;background:var(--mu);box-shadow:0 0 0 4px #ffffff0b}
+.rotation-card.running .rotation-dot{background:var(--ok);box-shadow:0 0 0 4px #45d6a022}
+.rotation-card.waiting .rotation-dot{background:var(--warn);box-shadow:0 0 0 4px #f5bd5822}
+.rotation-title{font-size:14px;font-weight:700}
+.rotation-countdown{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--ok);font-weight:700}
+.rotation-detail{margin:5px 0 0 18px;color:var(--mu);font-size:12px}
+#fps{font-variant-numeric:tabular-nums}
+.card{box-shadow:0 14px 38px #0003}
+.drop{padding:22px;border-style:dashed}
+button{min-height:32px}
+button:active{transform:translateY(1px)}
+@media(max-width:600px){.tile .pl{font-size:9px;padding:3px 6px}.rotation-countdown{margin-left:18px;width:100%}.rotation-detail{margin-left:18px}}
 .library-tools{display:flex;align-items:center;gap:10px;margin:0 0 10px}
 .library-tools input{flex:1;min-width:0}
 .library-tools .note{margin:0;white-space:nowrap}
