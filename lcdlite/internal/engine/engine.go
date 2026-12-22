@@ -435,6 +435,9 @@ func (e *Engine) frameProducer(ctx context.Context, frames chan<- []byte, w, h i
 						}
 					}
 				}
+				if delay <= 0 {
+					delay = 100 * time.Millisecond
+				}
 				due = nextFrameDeadline(due, time.Now(), delay)
 				now = time.Now()
 				if due.After(now) {
@@ -465,7 +468,10 @@ func (e *Engine) frameProducer(ctx context.Context, frames chan<- []byte, w, h i
 		select {
 		case <-ctx.Done():
 			if !timer.Stop() {
-				<-timer.C
+				select {
+				case <-timer.C:
+				default:
+				}
 			}
 			return
 		case <-e.wake:
