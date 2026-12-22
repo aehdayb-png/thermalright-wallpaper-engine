@@ -311,33 +311,40 @@ func (l *Library) Rename(id, name string) error {
 }
 
 var (
-	ffOnce sync.Once
+	ffMu   sync.Mutex
 	ffPath string
 )
 
-// FindFFmpeg locates ffmpeg (next to the exe, in PATH, or the WinGet link folder). "" if absent.
+// FindFFmpeg locates ffmpeg (next to the exe, in PATH, or the WinGet link folder).
+// A missing executable is not cached, so installing FFmpeg while the app is open works.
 func FindFFmpeg() string {
-	ffOnce.Do(func() {
-		name := "ffmpeg"
-		if os.PathSeparator == '\\' {
-			name = "ffmpeg.exe"
+	ffMu.Lock()
+	defer ffMu.Unlock()
+	if ffPath != "" {
+		if st, err := os.Stat(ffPath); err == nil && !st.IsDir() {
+			return ffPath
 		}
-		var cands []string
-		if exe, err := os.Executable(); err == nil {
-			cands = append(cands, filepath.Join(filepath.Dir(exe), name))
+		ffPath = ""
+	}
+	name := "ffmpeg"
+	if os.PathSeparator == '\\' {
+		name = "ffmpeg.exe"
+	}
+	var cands []string
+	if exe, err := os.Executable(); err == nil {
+		cands = append(cands, filepath.Join(filepath.Dir(exe), name))
+	}
+	if la := os.Getenv("LOCALAPPDATA"); la != "" {
+		cands = append(cands, filepath.Join(la, "Microsoft", "WinGet", "Links", name))
+	}
+	for _, candidate := range cands {
+		if st, err := os.Stat(candidate); err == nil && !st.IsDir() {
+			ffPath = candidate
+			return ffPath
 		}
-		if la := os.Getenv("LOCALAPPDATA"); la != "" {
-			cands = append(cands, filepath.Join(la, "Microsoft", "WinGet", "Links", name))
-		}
-		for _, c := range cands {
-			if st, err := os.Stat(c); err == nil && !st.IsDir() {
-				ffPath = c
-				return
-			}
-		}
-		if p, err := exec.LookPath(name); err == nil {
-			ffPath = p
-		}
-	})
+	}
+	if p, err := exec.LookPath(name); err == nil {
+		ffPath = p
+	}
 	return ffPath
 }
