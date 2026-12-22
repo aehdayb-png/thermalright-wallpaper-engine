@@ -42,7 +42,7 @@ func (e *Engine) rgbLoop() {
 	}
 
 	for {
-		cfg := e.Cfg.Get().RGB
+		cfg := e.Cfg.GetRGB()
 		if !cfg.Enabled {
 			closeClient()
 			select {
