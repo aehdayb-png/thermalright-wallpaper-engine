@@ -397,7 +397,7 @@ func (e *Engine) runSender(tr proto.Transport, info proto.Info) error {
 
 // frameProducer follows the source clock, not USB completion time. If it falls
 // behind, it skips obsolete frames and publishes only the newest available one.
-func (e *Engine) frameProducer(ctx context.Context, frames chan<- []byte, w, h int) {
+func (e *Engine) frameProducer(ctx context.Context, frames chan []byte, w, h int) {
 	var active Source
 	var current []byte
 	var lastPreview []byte
