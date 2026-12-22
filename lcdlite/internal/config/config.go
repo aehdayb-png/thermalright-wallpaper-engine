@@ -199,6 +199,7 @@ func (s *Store) Get() Config {
 	c := s.c
 	c.Widgets = append([]Widget(nil), s.c.Widgets...)
 	c.Playlist.IDs = append([]string{}, s.c.Playlist.IDs...)
+	c.RGB.Selected = append([]string{}, s.c.RGB.Selected...)
 	return c
 }
 
