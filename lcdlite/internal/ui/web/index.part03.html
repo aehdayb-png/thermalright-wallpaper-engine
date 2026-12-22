@@ -111,7 +111,7 @@ function renderItems(){
         return;
       }
       if(e.target.closest('.x')){if(confirm(`Delete “${it.name}”?`)){await api('/api/delete',{id:it.id});await refresh()}return}
-      if(e.target.closest('.pl')){const ids=S.config.playlist.ids,i=ids.indexOf(it.id);i<0?ids.push(it.id):ids.splice(i,1);save();paint();return}
+      if(e.target.closest('.pl')){const ids=S.config.playlist.ids||(S.config.playlist.ids=[]),i=ids.indexOf(it.id);i<0?ids.push(it.id):ids.splice(i,1);save();paint();return}
       S.config.active=it.id;paint();activePending=true;api('/api/active',{id:it.id}).catch(e=>toast(e.message)).finally(()=>{activePending=false});
     });
     box.appendChild(d);
