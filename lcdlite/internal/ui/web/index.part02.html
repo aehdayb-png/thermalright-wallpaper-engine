@@ -1,6 +1,6 @@
 ">
       <div class="tabs" id="tabs">
-        <button data-p="pic" class="on">Picture</button><button data-p="wid">Widgets</button><button data-p="pl">Rotation</button><button data-p="set">Settings</button>
+        <button data-p="pic" class="on">Picture</button><button data-p="wid">Widgets</button><button data-p="pl">Rotation</button><button data-p="rgb">RGB Sync</button><button data-p="set">Settings</button>
       </div>
 
       <div class="pane on" id="p-pic">
@@ -34,6 +34,19 @@
         <div class="chk"><input type="checkbox" id="nOn"><label for="nOn">Night dimming</label></div>
         <div class="row"><label>From / to</label><div class="seg"><input type="time" id="nStart"><input type="time" id="nEnd"></div><span></span></div>
         <div class="row"><label>Night brightness</label><input type="range" id="nBr" min="0" max="100"><output></output></div>
+      </div>
+
+      <div class="pane" id="p-rgb">
+        <div class="rotation-card" id="rgbStatusCard">
+          <div class="rotation-top"><span class="rotation-dot"></span><strong id="rgbStatusTitle" class="rotation-title">RGB Sync is off</strong><span id="rgbColorSwatch" style="width:22px;height:22px;border-radius:6px;border:1px solid #ffffff55;background:#202734"></span></div>
+          <p id="rgbStatusDetail" class="rotation-detail">RGB control is optional and does not affect LCD playback.</p>
+        </div>
+        <div class="chk"><input type="checkbox" id="rgbOn"><label for="rgbOn">Enable RGB color sync</label></div>
+        <div class="row"><label>Update interval</label><input type="range" id="rgbUpdateMs" min="500" max="5000" step="100"><output></output></div>
+        <div class="note">OpenRGB must be running with its SDK server enabled on this PC (127.0.0.1:6742). For RAM detection, OpenRGB may need administrator access and its supported memory driver.</div>
+        <div class="card-head" style="margin-top:16px"><h2>Detected devices</h2><span id="rgbDeviceCount" class="pill">Not scanned</span></div>
+        <div id="rgbDevices" class="rgb-devices"><div class="note">Enable RGB Sync to detect devices.</div></div>
+        <div class="note">Select the motherboard controller and RAM controller you want to sync. AIO fans connected to a motherboard ARGB header are controlled through that motherboard zone. This feature changes lighting only; it does not control the AIO LCD.</div>
       </div>
 
       <div class="pane" id="p-set">
