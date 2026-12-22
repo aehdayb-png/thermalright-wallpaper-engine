@@ -37,11 +37,13 @@ type Status struct {
 	ResKnown   bool    `json:"resKnown"`
 	Source     string  `json:"source"`
 	Building   string  `json:"building"`
-	FPS          float64 `json:"fps"`
-	PreviewFPS   float64 `json:"previewFps"`
-	SendMs       float64 `json:"sendMs"`
-	DroppedFrames int64  `json:"droppedFrames"`
-	Frames       int64   `json:"frames"`
+	FPS               float64 `json:"fps"`
+	PreviewFPS        float64 `json:"previewFps"`
+	SendMs            float64 `json:"sendMs"`
+	QueueReplacements int64   `json:"queueReplacements"`
+	Frames            int64   `json:"frames"`
+	MediaFrames       int64   `json:"mediaFrames"`
+	Keepalives        int64   `json:"keepalives"`
 	FrameBytes int     `json:"frameBytes"`
 	FrameVer   int64   `json:"frameVer"`
 	LastError  string  `json:"lastError"`
@@ -89,9 +91,9 @@ type Engine struct {
 	sentTimes     []time.Time
 	previewTimes  []time.Time
 	sendSamples   []sendSample
-	droppedFrames atomic.Int64
-	lastSwap      time.Time
-	nightApplied int
+	queueReplacements atomic.Int64
+	lastSwap          atomic.Int64 // Unix nanoseconds; accessed by scheduler and UI goroutines
+	nightApplied      int
 }
 
 func New(cfg *config.Store, lib *Library, cacheDir string) *Engine {
@@ -150,7 +152,7 @@ func (e *Engine) Status() Status {
 	e.mu.Lock()
 	st := e.st
 	cut := time.Now().Add(-2 * time.Second)
-	sent, preview := 0, 0
+	sent, preview, writes := 0, 0, 0
 	var sendTotal time.Duration
 	for _, t := range e.sentTimes {
 		if t.After(cut) {
@@ -164,6 +166,7 @@ func (e *Engine) Status() Status {
 	}
 	for _, sample := range e.sendSamples {
 		if sample.at.After(cut) {
+			writes++
 			sendTotal += sample.d
 		}
 	}
@@ -171,10 +174,10 @@ func (e *Engine) Status() Status {
 	st.FPS = float64(sent) / 2
 	st.PreviewFPS = float64(preview) / 2
 	st.SendMs = 0
-	if sent > 0 {
-		st.SendMs = float64(sendTotal.Microseconds()) / 1000 / float64(sent)
+	if writes > 0 {
+		st.SendMs = float64(sendTotal.Microseconds()) / 1000 / float64(writes)
 	}
-	st.DroppedFrames = e.droppedFrames.Load()
+	st.QueueReplacements = e.queueReplacements.Load()
 	st.FFmpeg = FindFFmpeg() != ""
 	return st
 }
@@ -348,7 +351,7 @@ func (e *Engine) runSender(tr proto.Transport, info proto.Info) error {
 		}
 		keepaliveC = keepaliveTimer.C
 	}
-	send := func(jpg []byte) error {
+	send := func(jpg []byte, mediaFrame bool) error {
 		started := time.Now()
 		if err := proto.SendJPEG(tr, w, h, jpg); err != nil {
 			return err
@@ -358,9 +361,14 @@ func (e *Engine) runSender(tr proto.Transport, info proto.Info) error {
 		e.mu.Lock()
 		e.st.Frames++
 		e.st.FrameBytes = len(jpg)
-		e.sentTimes = append(e.sentTimes, now)
-		if len(e.sentTimes) > 240 {
-			e.sentTimes = e.sentTimes[len(e.sentTimes)-120:]
+		if mediaFrame {
+			e.st.MediaFrames++
+			e.sentTimes = append(e.sentTimes, now)
+			if len(e.sentTimes) > 240 {
+				e.sentTimes = e.sentTimes[len(e.sentTimes)-120:]
+			}
+		} else {
+			e.st.Keepalives++
 		}
 		e.sendSamples = append(e.sendSamples, sendSample{at: now, d: d})
 		if len(e.sendSamples) > 240 {
@@ -380,7 +388,7 @@ func (e *Engine) runSender(tr proto.Transport, info proto.Info) error {
 				continue
 			}
 			current = jpg
-			if err := send(current); err != nil {
+			if err := send(current, true); err != nil {
 				return err
 			}
 		case <-keepaliveC:
@@ -388,7 +396,7 @@ func (e *Engine) runSender(tr proto.Transport, info proto.Info) error {
 				keepaliveC = nil
 				continue
 			}
-			if err := send(current); err != nil {
+			if err := send(current, false); err != nil {
 				return err
 			}
 		}
@@ -432,7 +440,7 @@ func (e *Engine) frameProducer(ctx context.Context, frames chan []byte, w, h int
 							lastPreview = snapshot
 						}
 						if offerLatestFrame(frames, snapshot) {
-							e.droppedFrames.Add(1)
+							e.queueReplacements.Add(1)
 						}
 					}
 				}
@@ -697,7 +705,7 @@ func (e *Engine) buildAndSwap(ctx context.Context, p Params, sig string) {
 func (e *Engine) scheduleLoop() {
 	t := time.NewTicker(5 * time.Second)
 	defer t.Stop()
-	e.lastSwap = time.Now()
+	e.lastSwap.Store(time.Now().UnixNano())
 	for {
 		select {
 		case <-e.ctx.Done():
@@ -710,8 +718,8 @@ func (e *Engine) scheduleLoop() {
 			e.Reload()
 		}
 		pl := cfg.Playlist
-		if pl.Enabled && len(pl.IDs) > 0 && time.Since(e.lastSwap) >= time.Duration(pl.IntervalSec)*time.Second {
-			e.lastSwap = time.Now()
+		if pl.Enabled && len(pl.IDs) > 0 && time.Since(time.Unix(0, e.lastSwap.Load())) >= time.Duration(pl.IntervalSec)*time.Second {
+			e.lastSwap.Store(time.Now().UnixNano())
 			next := pl.IDs[0]
 			if pl.Shuffle {
 				next = pl.IDs[rand.Intn(len(pl.IDs))]
@@ -732,7 +740,7 @@ func (e *Engine) scheduleLoop() {
 }
 
 // ResetPlaylistTimer restarts the interval after a manual change.
-func (e *Engine) ResetPlaylistTimer() { e.lastSwap = time.Now() }
+func (e *Engine) ResetPlaylistTimer() { e.lastSwap.Store(time.Now().UnixNano()) }
 
 // ---- diagnostics ----------------------------------------------------------------
 
@@ -746,7 +754,7 @@ func (e *Engine) Diagnostics() string {
 	fmt.Fprintf(&b, "handshake[0:64]=%s\n", e.hsRaw)
 	e.mu.Unlock()
 	fmt.Fprintf(&b, "source=%s frames=%d lastFrameBytes=%d lastError=%q buildError=%q ffmpeg=%v\n", st.Source, st.Frames, st.FrameBytes, st.LastError, st.BuildError, st.FFmpeg)
-	fmt.Fprintf(&b, "performance: panelFPS=%.1f previewFPS=%.1f avgUSBWriteMs=%.2f droppedFrames=%d\n", st.FPS, st.PreviewFPS, st.SendMs, st.DroppedFrames)
+	fmt.Fprintf(&b, "performance: mediaFPS=%.1f previewFPS=%.1f avgUSBWriteMs=%.2f queueReplacements=%d mediaFrames=%d usbWrites=%d keepalives=%d\n", st.FPS, st.PreviewFPS, st.SendMs, st.QueueReplacements, st.MediaFrames, st.Frames, st.Keepalives)
 	fmt.Fprintf(&b, "settings: fit=%s zoom=%.2f rot=%d bright=%d keepaliveMs=%d res=%dx%d force=%v\n", cfg.FitMode, cfg.Zoom, cfg.Rotation, cfg.Brightness, cfg.KeepaliveMs, cfg.ResW, cfg.ResH, cfg.ForceRes)
 	if !e.Simulate {
 		list, err := usb.List()
