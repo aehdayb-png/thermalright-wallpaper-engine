@@ -96,7 +96,7 @@ function renderItems(){
     const d=document.createElement('div');d.className='tile'+(it.id===S.config.active?' on':'');
     d.innerHTML=(it.thumb?`<img loading="lazy" src="/api/thumb/${it.id}.jpg">`:'<div class="ph">▶</div>')+
       `<span class="tag">${it.kind==='image'?'':esc(it.kind.toUpperCase())}</span><span class="nm">${esc(it.name)}</span>`+
-      `<button class="rename" title="Rename">✎</button><button class="x dng" title="Delete">×</button><span class="pl${pl.has(it.id)?' on':''}" title="Include in rotation">↻</span>`;
+      `<button class="rename" title="Rename">✎</button><button class="x dng" title="Delete">×</button><button type="button" class="pl${pl.has(it.id)?' on':''}" title="Toggle automatic rotation">${pl.has(it.id)?'✓ In rotation':'+ Add to rotation'}</button>`;
     d.addEventListener('click',async e=>{
       if(e.target.closest('.rename')){
         const name=prompt('Rename wallpaper',it.name);
