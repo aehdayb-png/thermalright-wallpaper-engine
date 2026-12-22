@@ -96,11 +96,11 @@ func newSeqWriter(cacheDir, key string, w, h int) (*seqWriter, error) {
 	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
 		return nil, err
 	}
-	tmp := filepath.Join(cacheDir, key+".seq.tmp")
-	f, err := os.Create(tmp)
+	f, err := os.CreateTemp(cacheDir, key+".seq-*.tmp")
 	if err != nil {
 		return nil, err
 	}
+	tmp := f.Name()
 	return &seqWriter{f: f, tmp: tmp, final: filepath.Join(cacheDir, key+".seq"), idxTmp: filepath.Join(cacheDir, key+".json"), idx: seqIndex{W: w, H: h}}, nil
 }
 
