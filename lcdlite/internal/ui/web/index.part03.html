@@ -42,6 +42,31 @@ function setup(){
 
 function renderHeader(){
   const st=S.status, p=$('#conn');
+  const rotation=$('#rotationStatus');
+  if(rotation){
+    const count=Number(st.rotationCount||0), enabled=!!st.rotationEnabled, running=!!st.rotationActive;
+    rotation.className='rotation-card'+(running?' running':enabled?' waiting':'');
+    if(running){
+      $('#rotationTitle').textContent='Rotation is running';
+      const sec=Math.max(0,Number(st.rotationRemainingSec||0));
+      $('#rotationCountdown').textContent='Next change in '+(sec>=60?Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0'):sec+'s');
+      const interval=Number(st.rotationIntervalSec||0);
+      const every=interval>=60?(interval/60)+' min':interval+' sec';
+      $('#rotationDetail').textContent=count+' wallpapers · every '+every+' · '+(S.config.playlist.shuffle?'Shuffle':'In order');
+    }else if(enabled&&count<2){
+      $('#rotationTitle').textContent=count===0?'Add wallpapers to rotate':'Add one more wallpaper';
+      $('#rotationCountdown').textContent='Waiting';
+      $('#rotationDetail').textContent='Rotation is enabled, but it needs at least two selected wallpapers. Use “+ Add to rotation” on the library cards.';
+    }else if(enabled){
+      $('#rotationTitle').textContent='Rotation is enabled';
+      $('#rotationCountdown').textContent='Starting…';
+      $('#rotationDetail').textContent='Selected wallpapers are ready. The first change will happen after the interval.';
+    }else{
+      $('#rotationTitle').textContent='Rotation is off';
+      $('#rotationCountdown').textContent=count>=2?count+' selected':'Not running';
+      $('#rotationDetail').textContent=count>=2?'Your rotation list is ready. Turn on automatic rotation to start.':'Enable rotation and add at least two wallpapers from your library.';
+    }
+  }
   p.textContent=st.connected?(st.simulated?'Simulated screen':'Screen connected'):'Screen not found';
   p.className='pill '+(st.connected?'ok':'bad');
   $('#res').textContent=st.w?`${st.w}×${st.h}${st.resKnown?'':' (assumed)'}`:'';
