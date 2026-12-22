@@ -182,9 +182,9 @@ func (s *Server) setConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err := s.E.Cfg.Update(func(c *config.Config) {
-		keepToken, keepPort := c.Token, c.Port
+		keepToken, keepPort, keepActive := c.Token, c.Port, c.Active
 		*c = incoming
-		c.Token, c.Port = keepToken, keepPort
+		c.Token, c.Port, c.Active = keepToken, keepPort, keepActive
 		switch c.FitMode {
 		case "fill", "fit", "stretch":
 		default:
@@ -211,8 +211,8 @@ func (s *Server) setConfig(w http.ResponseWriter, r *http.Request) {
 			wd := &c.Widgets[i]
 			wd.X, wd.Y = clampF(wd.X, 0, 1), clampF(wd.Y, 0, 1)
 			wd.Size = clampF(wd.Size, 2, 60)
-			if len(wd.Text) > 200 {
-				wd.Text = wd.Text[:200]
+			if runes := []rune(wd.Text); len(runes) > 200 {
+				wd.Text = string(runes[:200])
 			}
 			if wd.Align != "left" && wd.Align != "right" {
 				wd.Align = "center"
@@ -281,6 +281,10 @@ func readID(w http.ResponseWriter, r *http.Request) (idBody, bool) {
 }
 
 func (s *Server) active(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet {
+		writeJSON(w, map[string]string{"id": s.E.Cfg.Get().Active})
+		return
+	}
 	b, ok := readID(w, r)
 	if !ok {
 		return
@@ -304,10 +308,9 @@ func (s *Server) del(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 404)
 		return
 	}
+	remaining := s.E.Lib.List()
 	_ = s.E.Cfg.Update(func(c *config.Config) {
-		if c.Active == b.ID {
-			c.Active = ""
-		}
+		wasActive := c.Active == b.ID
 		keep := c.Playlist.IDs[:0]
 		for _, id := range c.Playlist.IDs {
 			if id != b.ID {
@@ -315,6 +318,20 @@ func (s *Server) del(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		c.Playlist.IDs = keep
+		if wasActive {
+			c.Active = ""
+			for _, id := range c.Playlist.IDs {
+				for _, item := range remaining {
+					if item.ID == id {
+						c.Active = id
+						return
+					}
+				}
+			}
+			if len(remaining) > 0 {
+				c.Active = remaining[0].ID
+			}
+		}
 	})
 	s.E.Reload()
 	writeJSON(w, map[string]bool{"ok": true})

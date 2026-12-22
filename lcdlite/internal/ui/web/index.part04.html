@@ -50,7 +50,7 @@ $('#previewToggle').onclick=()=>{
 
 $('#addW').onclick=()=>{S.config.widgets.push({id:'w'+Date.now(),kind:'cpu',text:'',format:'',x:.5,y:.85,align:'center',size:6,color:'#ffffff',shadow:true});save();renderWidgets()};
 $('#bOff').onclick=()=>{S.config.screenOff=!S.config.screenOff;save();renderHeader()};
-$('#bQuit').onclick=async()=>{if(confirm('Quit LCD Lite? The screen will stop updating.')){try{await api('/api/quit',{})}catch(e){}document.body.innerHTML='<p style="padding:30px">LCD Lite has quit. You can close this tab.</p>'}};
+$('#bQuit').onclick=async()=>{if(confirm('Quit Thermalright Wallpaper Engine? The screen will stop updating.')){try{await api('/api/quit',{})}catch(e){}document.body.innerHTML='<p style="padding:30px">Thermalright Wallpaper Engine has quit. You can close this tab.</p>'}};
 $('#bDiag').onclick=async()=>{$('#diagTxt').textContent=await api('/api/diag');$('#diag').showModal()};
 $('#dClose').onclick=()=>$('#diag').close();
 $('#dCopy').onclick=()=>{navigator.clipboard.writeText($('#diagTxt').textContent).then(()=>toast('Copied'))};
@@ -78,7 +78,9 @@ async function refresh(){
 async function poll(){
   try{
     const st=await api('/api/status');S.status=st;renderHeader();
-  }catch(e){$('#conn').textContent='LCD Lite stopped';$('#conn').className='pill bad'}
+    const active=await api('/api/active');
+    if(!activePending&&active.id!==S.config.active){S.config.active=active.id;renderItems()}
+  }catch(e){$('#conn').textContent='Thermalright Wallpaper Engine stopped';$('#conn').className='pill bad'}
 }
 refresh().then(()=>setInterval(poll,1000));
 </script>

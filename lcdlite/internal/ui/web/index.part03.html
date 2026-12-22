@@ -54,7 +54,7 @@ function renderHeader(){
   $('#build').textContent=st.building||'';
   $('#errs').textContent=[st.buildError,st.connected?'':st.lastError].filter(Boolean).join('\n');
   if(st.w) $('#prevwrap').style.setProperty('--ar',st.w/st.h);
-  $('#about').textContent=`LCD Lite ${S.version} · PM ${st.pm} / SUB ${st.sub}${st.ffmpeg?' · ffmpeg found':' · ffmpeg not found (needed for video)'}`;
+  $('#about').textContent=`Thermalright Wallpaper Engine ${S.version} · PM ${st.pm} / SUB ${st.sub}${st.ffmpeg?' · ffmpeg found':' · ffmpeg not found (needed for video)'}`;
 }
 
 function renderItems(){
@@ -80,7 +80,7 @@ function renderItems(){
       }
       if(e.target.closest('.x')){if(confirm(`Delete “${it.name}”?`)){await api('/api/delete',{id:it.id});await refresh()}return}
       if(e.target.closest('.pl')){const ids=S.config.playlist.ids,i=ids.indexOf(it.id);i<0?ids.push(it.id):ids.splice(i,1);save();paint();return}
-      S.config.active=it.id;paint();api('/api/active',{id:it.id}).catch(e=>toast(e.message));
+      S.config.active=it.id;paint();activePending=true;api('/api/active',{id:it.id}).catch(e=>toast(e.message)).finally(()=>{activePending=false});
     });
     box.appendChild(d);
   }
