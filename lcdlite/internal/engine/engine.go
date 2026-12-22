@@ -435,14 +435,7 @@ func (e *Engine) frameProducer(ctx context.Context, frames chan<- []byte, w, h i
 						}
 					}
 				}
-				if delay <= 0 {
-					delay = 100 * time.Millisecond
-				}
-				if due.IsZero() {
-					due = time.Now().Add(delay)
-				} else {
-					due = due.Add(delay)
-				}
+				due = nextFrameDeadline(due, time.Now(), delay)
 				now = time.Now()
 				if due.After(now) {
 					break
@@ -485,6 +478,16 @@ func (e *Engine) frameProducer(ctx context.Context, frames chan<- []byte, w, h i
 		case <-timer.C:
 		}
 	}
+}
+
+func nextFrameDeadline(previous, now time.Time, delay time.Duration) time.Time {
+	if delay <= 0 {
+		delay = 100 * time.Millisecond
+	}
+	if previous.IsZero() {
+		return now.Add(delay)
+	}
+	return previous.Add(delay)
 }
 
 func offerLatestFrame(frames chan []byte, jpg []byte) bool {
@@ -739,6 +742,7 @@ func (e *Engine) Diagnostics() string {
 	fmt.Fprintf(&b, "handshake[0:64]=%s\n", e.hsRaw)
 	e.mu.Unlock()
 	fmt.Fprintf(&b, "source=%s frames=%d lastFrameBytes=%d lastError=%q buildError=%q ffmpeg=%v\n", st.Source, st.Frames, st.FrameBytes, st.LastError, st.BuildError, st.FFmpeg)
+	fmt.Fprintf(&b, "performance: panelFPS=%.1f previewFPS=%.1f avgUSBWriteMs=%.2f droppedFrames=%d\n", st.FPS, st.PreviewFPS, st.SendMs, st.DroppedFrames)
 	fmt.Fprintf(&b, "settings: fit=%s zoom=%.2f rot=%d bright=%d keepaliveMs=%d res=%dx%d force=%v\n", cfg.FitMode, cfg.Zoom, cfg.Rotation, cfg.Brightness, cfg.KeepaliveMs, cfg.ResW, cfg.ResH, cfg.ForceRes)
 	if !e.Simulate {
 		list, err := usb.List()
