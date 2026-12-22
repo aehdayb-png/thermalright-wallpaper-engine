@@ -2,7 +2,6 @@ package engine
 
 import (
 	"fmt"
-	"sort"
 	"strings"
 	"time"
 
@@ -14,7 +13,7 @@ func (e *Engine) setRGBState(connected bool, message, color string, devices []rg
 	e.st.RGBConnected = connected
 	e.st.RGBLastError = message
 	e.st.RGBColor = color
-	e.st.RGBDevices = append([]rgb.Device(nil), devices...)
+	e.st.RGBDevices = devices
 	e.mu.Unlock()
 }
 
@@ -77,10 +76,8 @@ func (e *Engine) rgbLoop() {
 			e.setRGBState(true, "", "", devices)
 		}
 
-		selected := append([]string(nil), cfg.Selected...)
-		sort.Strings(selected)
-		selectionKey := strings.Join(selected, "\x00")
-		if selectionKey == "" {
+		selectionKey := strings.Join(cfg.Selected, "\x00")
+		if len(cfg.Selected) == 0 {
 			lastSelection = ""
 			_, lastVersion = e.PreviewFrame()
 			e.setRGBState(true, "Choose at least one detected device.", "", devices)
@@ -103,8 +100,8 @@ func (e *Engine) rgbLoop() {
 						cb = cb*0.55 + float64(b)*0.45
 					}
 					rr, gg, bb := uint8(cr+0.5), uint8(cg+0.5), uint8(cb+0.5)
-					wanted := make(map[string]bool, len(selected))
-					for _, key := range selected { wanted[key] = true }
+					wanted := make(map[string]bool, len(cfg.Selected))
+					for _, key := range cfg.Selected { wanted[key] = true }
 					var failures []string
 					matched := 0
 					for _, d := range devices {
