@@ -176,12 +176,14 @@ func (s *Server) setConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body := http.MaxBytesReader(w, r.Body, 1<<20)
+	var incoming config.Config
+	if err := json.NewDecoder(body).Decode(&incoming); err != nil {
+		http.Error(w, "invalid config JSON: "+err.Error(), http.StatusBadRequest)
+		return
+	}
 	err := s.E.Cfg.Update(func(c *config.Config) {
 		keepToken, keepPort := c.Token, c.Port
-		oldActive := c.Active
-		if e := json.NewDecoder(body).Decode(c); e != nil {
-			return
-		}
+		*c = incoming
 		c.Token, c.Port = keepToken, keepPort
 		switch c.FitMode {
 		case "fill", "fit", "stretch":
@@ -216,7 +218,6 @@ func (s *Server) setConfig(w http.ResponseWriter, r *http.Request) {
 				wd.Align = "center"
 			}
 		}
-		_ = oldActive
 	})
 	if err != nil {
 		http.Error(w, err.Error(), 500)
@@ -324,7 +325,14 @@ func (s *Server) rename(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.E.Lib.Rename(b.ID, b.Name)
+	if err := s.E.Lib.Rename(b.ID, b.Name); err != nil {
+		if _, exists := s.E.Lib.Get(b.ID); !exists {
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	writeJSON(w, map[string]bool{"ok": true})
 }
 
