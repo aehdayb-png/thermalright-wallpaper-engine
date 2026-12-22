@@ -21,7 +21,7 @@ const (
 	packetUpdateLEDs = 1050
 	packetUpdateZoneLEDs = 1051
 	packetCustomMode = 1100
-	maxPacketSize = 16 << 20
+	maxPacketSize = 8 << 20
 )
 
 type Zone struct {
@@ -55,12 +55,13 @@ func Connect(address string) (*Client, error) {
 	_ = conn.SetDeadline(time.Now().Add(3*time.Second))
 	if err=c.write(0,packetClientName,append([]byte("Thermalright Wallpaper Engine"),0)); err!=nil{return fail(err)}
 	var pv [4]byte
-	binary.LittleEndian.PutUint32(pv[:],1)
+	binary.LittleEndian.PutUint32(pv[:],1) // Use protocol v1: no ACK stream or v6 metadata.
 	if err=c.write(0,packetProtocol,pv[:]); err!=nil{return fail(err)}
 	_ = conn.SetReadDeadline(time.Now().Add(250*time.Millisecond))
 	p, readErr:=c.read()
 	if readErr==nil && p.kind==packetProtocol && len(p.data)>=4 {
-		c.protocol=binary.LittleEndian.Uint32(p.data[:4])
+		serverProtocol:=binary.LittleEndian.Uint32(p.data[:4])
+		c.protocol=serverProtocol
 		if c.protocol>1 { c.protocol=1 }
 	} else if ne,ok:=readErr.(net.Error); readErr!=nil && (!ok || !ne.Timeout()) {
 		return fail(fmt.Errorf("OpenRGB protocol negotiation: %w",readErr))
@@ -146,7 +147,7 @@ func parseDevice(id uint32,b []byte,protocol uint32)(Device,error){
 	for i:=0;i<int(modes);i++{
 		if _,e=r.str();e!=nil{return d,e}
 		if _,e=r.u32();e!=nil{return d,e} // mode value
-		for j:=0;j<8;j++{if _,e=r.u32();e!=nil{return d,e}}
+		for j:=0;j<9;j++{if _,e=r.u32();e!=nil{return d,e}}
 		colors,e:=r.u16();if e!=nil{return d,e}
 		if _,e=r.take(int(colors)*4);e!=nil{return d,e}
 	}
