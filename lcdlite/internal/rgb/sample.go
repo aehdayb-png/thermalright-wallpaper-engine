@@ -3,7 +3,6 @@ package rgb
 import (
 	"bytes"
 	"image/jpeg"
-	"sort"
 )
 
 // SampleJPEG returns the most common coarse RGB color in a JPEG frame.
@@ -37,11 +36,9 @@ func SampleJPEG(data []byte) (uint8, uint8, uint8, error) {
 			v.count++; v.r += r; v.g += g; v.b += b
 		}
 	}
-	keys := make([]int, 0, len(hist))
-	for k := range hist { keys = append(keys, int(k)) }
-	sort.Slice(keys, func(i,j int) bool { return hist[uint16(keys[i])].count > hist[uint16(keys[j])].count })
-	if len(keys)==0 { return 0,0,0,jpeg.ErrFormat }
-	best := hist[uint16(keys[0])]
+	var best *bucket
+	for _, v := range hist { if best == nil || v.count > best.count { best = v } }
+	if best == nil { return 0,0,0,jpeg.ErrFormat }
 	n := best.count
 	return uint8(best.r/n), uint8(best.g/n), uint8(best.b/n), nil
 }
