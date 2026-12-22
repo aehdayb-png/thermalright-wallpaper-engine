@@ -148,7 +148,7 @@ func parseDevice(id uint32,b []byte,protocol uint32)(Device,error){
 	for i:=0;i<int(modes);i++{
 		if _,e=r.str();e!=nil{return d,e}
 		if _,e=r.u32();e!=nil{return d,e} // mode value
-		for j:=0;j<9;j++{if _,e=r.u32();e!=nil{return d,e}}
+		for j:=0;j<8;j++{if _,e=r.u32();e!=nil{return d,e}}
 		colors,e:=r.u16();if e!=nil{return d,e}
 		if _,e=r.take(int(colors)*4);e!=nil{return d,e}
 	}
