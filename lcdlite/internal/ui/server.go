@@ -399,7 +399,7 @@ func (s *Server) previewStream(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("X-Accel-Buffering", "no")
 
-	ticker := time.NewTicker(16 * time.Millisecond)
+	ticker := time.NewTicker(33 * time.Millisecond)
 	defer ticker.Stop()
 	var lastVersion int64
 	for {
