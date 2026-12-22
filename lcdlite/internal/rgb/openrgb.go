@@ -60,15 +60,13 @@ func Connect(address string) (*Client, error) {
 	var pv [4]byte
 	binary.LittleEndian.PutUint32(pv[:],1) // Use protocol v1: no ACK stream or v6 metadata.
 	if err=c.write(0,packetProtocol,pv[:]); err!=nil{return fail(err)}
-	_ = conn.SetReadDeadline(time.Now().Add(250*time.Millisecond))
+	_ = conn.SetReadDeadline(time.Now().Add(3*time.Second))
 	p, readErr:=c.read()
-	if readErr==nil && p.kind==packetProtocol && len(p.data)>=4 {
-		serverProtocol:=binary.LittleEndian.Uint32(p.data[:4])
-		c.protocol=serverProtocol
-		if c.protocol>1 { c.protocol=1 }
-	} else if ne,ok:=readErr.(net.Error); readErr!=nil && (!ok || !ne.Timeout()) {
-		return fail(fmt.Errorf("OpenRGB protocol negotiation: %w",readErr))
-	}
+	if readErr!=nil { return fail(fmt.Errorf("OpenRGB protocol negotiation: %w",readErr)) }
+	if p.kind!=packetProtocol || len(p.data)<4 { return fail(errors.New("OpenRGB returned an invalid protocol negotiation response")) }
+	serverProtocol:=binary.LittleEndian.Uint32(p.data[:4])
+	c.protocol=serverProtocol
+	if c.protocol>1 { c.protocol=1 }
 	_ = conn.SetDeadline(time.Now().Add(4*time.Second))
 	if err=c.loadDevices(); err!=nil{return fail(err)}
 	_ = conn.SetDeadline(time.Time{})
@@ -137,7 +135,7 @@ func (c *Client) loadDevices() error {
 func parseDevice(id uint32,b []byte,protocol uint32)(Device,error){
 	r:=&cursor{b:b};var d Device
 	d.ID=id
-	if _,e:=r.u32();e!=nil{return d,e} // data_size
+	size,e:=r.u32();if e!=nil{return d,e};if size!=uint32(len(b)){return d,fmt.Errorf("invalid OpenRGB device data size %d (received %d)",size,len(b))}
 	if _,e:=r.u32();e!=nil{return d,e} // controller type
 	var e error
 	if d.Name,e=r.str();e!=nil{return d,e}
@@ -177,19 +175,21 @@ func parseDevice(id uint32,b []byte,protocol uint32)(Device,error){
 // It deliberately does not resize zones or alter device configuration.
 func (c *Client) SetColor(deviceID uint32, zoneID int, ledCount int, red,green,blue uint8) error {
 	if ledCount<1||ledCount>65535{return fmt.Errorf("invalid LED count %d",ledCount)}
+	_ = c.conn.SetWriteDeadline(time.Now().Add(time.Second))
+	defer c.conn.SetWriteDeadline(time.Time{})
 	if !c.customMode[deviceID] { if err:=c.write(deviceID,packetCustomMode,nil);err!=nil{return err}; c.customMode[deviceID]=true }
 	color:=uint32(blue)<<16|uint32(green)<<8|uint32(red)
 	var data []byte
 	if zoneID>=0{
 		data=make([]byte,10+4*ledCount)
-		binary.LittleEndian.PutUint32(data[:4],uint32(6+4*ledCount))
+		binary.LittleEndian.PutUint32(data[:4],uint32(len(data)))
 		binary.LittleEndian.PutUint32(data[4:8],uint32(zoneID))
 		binary.LittleEndian.PutUint16(data[8:10],uint16(ledCount))
 		for i:=0;i<ledCount;i++{binary.LittleEndian.PutUint32(data[10+i*4:],color)}
 		return c.write(deviceID,packetUpdateZoneLEDs,data)
 	}
 	data=make([]byte,6+4*ledCount)
-	binary.LittleEndian.PutUint32(data[:4],uint32(2+4*ledCount))
+	binary.LittleEndian.PutUint32(data[:4],uint32(len(data)))
 	binary.LittleEndian.PutUint16(data[4:6],uint16(ledCount))
 	for i:=0;i<ledCount;i++{binary.LittleEndian.PutUint32(data[6+i*4:],color)}
 	return c.write(deviceID,packetUpdateLEDs,data)
