@@ -170,6 +170,7 @@ func (e *Engine) Status() Status {
 	e.mu.Unlock()
 	st.FPS = float64(sent) / 2
 	st.PreviewFPS = float64(preview) / 2
+	st.SendMs = 0
 	if sent > 0 {
 		st.SendMs = float64(sendTotal.Microseconds()) / 1000 / float64(sent)
 	}
