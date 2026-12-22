@@ -43,6 +43,11 @@ function setup(){
 function renderHeader(){
   const st=S.status, p=$('#conn');
   const rotation=$('#rotationStatus');
+  const rotationPill=$('#rotationPill');
+  if(rotationPill){
+    rotationPill.textContent=st.rotationActive?'Rotation ON':(st.rotationEnabled?'Rotation waiting':'Rotation OFF');
+    rotationPill.className='pill '+(st.rotationActive?'rotation-live':st.rotationEnabled?'rotation-wait':'');
+  }
   if(rotation){
     const count=Number(st.rotationCount||0), enabled=!!st.rotationEnabled, running=!!st.rotationActive;
     rotation.className='rotation-card'+(running?' running':enabled?' waiting':'');
