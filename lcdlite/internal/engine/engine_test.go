@@ -375,3 +375,31 @@ func TestOpenLibraryPreservesCorruptMetadata(t *testing.T) {
 		t.Fatalf("fresh empty library = %q, err %v", got, err)
 	}
 }
+
+func TestFindFFmpegRetriesAfterItIsInstalled(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	t.Setenv("LOCALAPPDATA", "")
+	ffMu.Lock()
+	ffPath = ""
+	ffMu.Unlock()
+	t.Cleanup(func() {
+		ffMu.Lock()
+		ffPath = ""
+		ffMu.Unlock()
+	})
+	if got := FindFFmpeg(); got != "" {
+		t.Fatalf("unexpected FFmpeg before install: %q", got)
+	}
+	name := "ffmpeg"
+	if os.PathSeparator == '\\' {
+		name = "ffmpeg.exe"
+	}
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, []byte("test executable"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := FindFFmpeg(); got != path {
+		t.Fatalf("FindFFmpeg after install = %q, want %q", got, path)
+	}
+}
