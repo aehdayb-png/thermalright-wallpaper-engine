@@ -79,7 +79,7 @@ async function api(path,body,raw){
   return r.headers.get('content-type')?.includes('json')?r.json():r.text();
 }
 function save(){clearTimeout(saveT);saveT=setTimeout(()=>api('/api/config',S.config).catch(e=>toast(e.message)),150)}
-const fmt={zoom:v=>(+v).toFixed(2)+'×',offX:v=>(+v).toFixed(2),offY:v=>(+v).toFixed(2),brightness:v=>v+'%',keepaliveMs:v=>v+' ms',videoFps:v=>v+' fps',videoMaxSec:v=>v+' s',plInt:v=>v>=60?(v/60).toFixed(v%60?1:0)+' min':v+' s',nBr:v=>v+'%'};
+const fmt={zoom:v=>(+v).toFixed(2)+'×',offX:v=>(+v).toFixed(2),offY:v=>(+v).toFixed(2),brightness:v=>v+'%',keepaliveMs:v=>v+' ms',videoFps:v=>v+' fps',videoMaxSec:v=>v+' s',rgbUpdateMs:v=>(+v/1000).toFixed(1)+' s',plInt:v=>v>=60?(v/60).toFixed(v%60?1:0)+' min':v+' s',nBr:v=>v+'%'};
 
 function bindRange(id,get,set){
   const el=$('#'+id), out=el.parentElement.querySelector('output');
