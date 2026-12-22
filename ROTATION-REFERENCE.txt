@@ -1,0 +1,10 @@
+Rotation reference for the tested 1600x720 Thermalright panel:
+
+UI selection   Engine/output rotation
+0°             180°
+90°            270°
+180°           0°
+270°           90°
+
+The 180° output was the physically correct orientation in the user's test.
+The live preview uses a separate CSS 180° transform.
