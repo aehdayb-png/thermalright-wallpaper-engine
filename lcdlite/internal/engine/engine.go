@@ -23,7 +23,7 @@ import (
 	"lcdlite/internal/usb"
 )
 
-const Version = "0.5.0"
+const Version = "0.6.0"
 
 // Status is what the UI shows.
 type Status struct {
@@ -49,6 +49,11 @@ type Status struct {
 	LastError  string  `json:"lastError"`
 	BuildError string  `json:"buildError"`
 	FFmpeg     bool    `json:"ffmpeg"`
+	RotationEnabled bool `json:"rotationEnabled"`
+	RotationActive bool `json:"rotationActive"`
+	RotationCount int `json:"rotationCount"`
+	RotationIntervalSec int `json:"rotationIntervalSec"`
+	RotationRemainingSec int `json:"rotationRemainingSec"`
 	Version    string  `json:"version"`
 }
 
@@ -179,6 +184,22 @@ func (e *Engine) Status() Status {
 	}
 	st.QueueReplacements = e.queueReplacements.Load()
 	st.FFmpeg = FindFFmpeg() != ""
+	cfg := e.Cfg.Get()
+	st.RotationEnabled = cfg.Playlist.Enabled
+	st.RotationIntervalSec = cfg.Playlist.IntervalSec
+	st.RotationCount = len(e.validPlaylistIDs(cfg.Playlist.IDs))
+	st.RotationActive = st.RotationEnabled && st.RotationCount >= 2
+	if st.RotationActive {
+		last := e.lastSwap.Load()
+		if last == 0 {
+			st.RotationRemainingSec = st.RotationIntervalSec
+		} else {
+			remaining := time.Until(time.Unix(0, last).Add(time.Duration(st.RotationIntervalSec) * time.Second))
+			if remaining > 0 {
+				st.RotationRemainingSec = int((remaining + time.Second - 1) / time.Second)
+			}
+		}
+	}
 	return st
 }
 
@@ -703,7 +724,7 @@ func (e *Engine) buildAndSwap(ctx context.Context, p Params, sig string) {
 
 // scheduleLoop handles the playlist and night dimming.
 func (e *Engine) scheduleLoop() {
-	t := time.NewTicker(5 * time.Second)
+	t := time.NewTicker(time.Second)
 	defer t.Stop()
 	e.lastSwap.Store(time.Now().UnixNano())
 	for {
@@ -718,19 +739,27 @@ func (e *Engine) scheduleLoop() {
 			e.Reload()
 		}
 		pl := cfg.Playlist
-		if pl.Enabled && len(pl.IDs) > 0 && time.Since(time.Unix(0, e.lastSwap.Load())) >= time.Duration(pl.IntervalSec)*time.Second {
-			e.lastSwap.Store(time.Now().UnixNano())
-			next := pl.IDs[0]
+		ids := e.validPlaylistIDs(pl.IDs)
+		if pl.Enabled && len(ids) >= 2 && time.Since(time.Unix(0, e.lastSwap.Load())) >= time.Duration(pl.IntervalSec)*time.Second {
+			next := ids[0]
 			if pl.Shuffle {
-				next = pl.IDs[rand.Intn(len(pl.IDs))]
+				choices := ids
+				for len(choices) > 1 && choices[0] == cfg.Active {
+					choices = choices[1:]
+				}
+				next = choices[rand.Intn(len(choices))]
+				if next == cfg.Active {
+					next = ids[(indexOf(ids, cfg.Active)+1)%len(ids)]
+				}
 			} else {
-				for i, id := range pl.IDs {
+				for i, id := range ids {
 					if id == cfg.Active {
-						next = pl.IDs[(i+1)%len(pl.IDs)]
+						next = ids[(i+1)%len(ids)]
 						break
 					}
 				}
 			}
+			e.lastSwap.Store(time.Now().UnixNano())
 			if next != cfg.Active {
 				_ = e.Cfg.Update(func(c *config.Config) { c.Active = next })
 				e.Reload()
@@ -739,8 +768,38 @@ func (e *Engine) scheduleLoop() {
 	}
 }
 
+func indexOf(ids []string, id string) int {
+	for i, candidate := range ids {
+		if candidate == id {
+			return i
+		}
+	}
+	return -1
+}
+
 // ResetPlaylistTimer restarts the interval after a manual change.
 func (e *Engine) ResetPlaylistTimer() { e.lastSwap.Store(time.Now().UnixNano()) }
+
+// validPlaylistIDs removes deleted and duplicate IDs so rotation cannot stall
+// on stale library entries.
+func (e *Engine) validPlaylistIDs(ids []string) []string {
+	seen := make(map[string]struct{}, len(ids))
+	valid := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if id == "" {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		if _, ok := e.Lib.Get(id); !ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		valid = append(valid, id)
+	}
+	return valid
+}
 
 // ---- diagnostics ----------------------------------------------------------------
 
