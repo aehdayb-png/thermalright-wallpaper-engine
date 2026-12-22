@@ -91,6 +91,7 @@ func (e *Engine) rgbLoop() {
 			if len(jpeg) > 0 && version > 0 && (version != lastVersion || selectionKey != lastSelection) && time.Since(lastUpdate) >= due {
 				r, g, b, err := rgb.SampleJPEG(jpeg)
 				if err != nil {
+					lastVersion, lastSelection, lastUpdate = version, selectionKey, time.Now()
 					e.setRGBState(true, "Can't read current wallpaper frame: "+err.Error(), "", devices)
 				} else {
 					if lastUpdate.IsZero() {
@@ -115,10 +116,11 @@ func (e *Engine) rgbLoop() {
 						}
 					}
 					if len(failures) > 0 {
+						lastAttempt = time.Now()
 						closeClient()
 						e.setRGBState(false, strings.Join(failures, "; "), "", nil)
 					} else if matched == 0 {
-						lastVersion, lastSelection = version, selectionKey
+						lastVersion, lastSelection, lastUpdate = version, selectionKey, time.Now()
 						e.setRGBState(true, "Selected controllers are not in the current OpenRGB device list. Reselect them.", "", devices)
 					} else {
 						lastVersion, lastSelection, lastUpdate = version, selectionKey, time.Now()
