@@ -105,8 +105,10 @@ func (e *Engine) rgbLoop() {
 					wanted := make(map[string]bool, len(selected))
 					for _, key := range selected { wanted[key] = true }
 					var failures []string
+					matched := 0
 					for _, d := range devices {
 						if !wanted[d.Key()] || d.LEDs < 1 { continue }
+						matched++
 						if err := client.SetColor(d.ID, -1, d.LEDs, rr, gg, bb); err != nil {
 							failures = append(failures, fmt.Sprintf("%s: %v", d.Name, err))
 							break
@@ -115,6 +117,9 @@ func (e *Engine) rgbLoop() {
 					if len(failures) > 0 {
 						closeClient()
 						e.setRGBState(false, strings.Join(failures, "; "), "", nil)
+					} else if matched == 0 {
+						lastVersion, lastSelection = version, selectionKey
+						e.setRGBState(true, "Selected controllers are not in the current OpenRGB device list. Reselect them.", "", devices)
 					} else {
 						lastVersion, lastSelection, lastUpdate = version, selectionKey, time.Now()
 						e.setRGBState(true, "", fmt.Sprintf("#%02X%02X%02X", rr, gg, bb), devices)
