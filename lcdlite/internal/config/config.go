@@ -203,6 +203,16 @@ func (s *Store) Get() Config {
 	return c
 }
 
+// GetRGB returns only RGB settings so the optional worker avoids copying
+// unrelated widget and playlist configuration on each low-rate poll.
+func (s *Store) GetRGB() RGBSync {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	rgb := s.c.RGB
+	rgb.Selected = append([]string{}, s.c.RGB.Selected...)
+	return rgb
+}
+
 // Update applies fn and persists.
 func (s *Store) Update(fn func(*Config)) error {
 	s.mu.Lock()
