@@ -103,6 +103,9 @@ main{max-width:1640px;gap:22px;padding:26px clamp(16px,3.5vw,38px)}
 .card-head{margin-bottom:14px}
 #prevwrap{border-radius:15px;border-color:#354c68;box-shadow:0 8px 24px #0005,inset 0 0 24px #0008}
 #prev{image-rendering:auto}
+#previewMessage{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:18px;text-align:center;color:var(--mu);font-size:12px}
+#previewMessage[hidden]{display:none}
+#prevwrap{position:relative}
 .now-playing{padding:14px 4px 1px}
 #nowPlaying{font-size:14px}
 .grid{grid-template-columns:repeat(auto-fill,minmax(185px,1fr));gap:14px}
@@ -150,7 +153,7 @@ button.pri{background:linear-gradient(135deg,#3689ed,#5ba9ff)}
           <button id="previewToggle" type="button">Pause</button>
         </div>
       </div>
-      <div id="prevwrap"><img id="prev" alt="Live panel preview" decoding="async"></div>
+      <div id="prevwrap"><img id="prev" alt="Live panel preview" decoding="async"><div id="previewMessage">Waiting for preview…</div></div>
       <div class="now-playing"><span class="now-dot"></span><div class="now-meta"><small>NOW ON YOUR LCD</small><strong id="nowPlaying">Loading wallpaper…</strong></div></div>
       <div id="build" class="note"></div>
       <div id="errs" class="err"></div>
