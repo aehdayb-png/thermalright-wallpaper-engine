@@ -123,7 +123,7 @@ function renderRGB(){
   }
   $('#rgbColorSwatch').style.background=st.rgbColor||'#202734';
   $('#rgbDeviceCount').textContent=cfg.enabled?(st.rgbConnected?devices.length+' detected':'Not connected'):'Not scanned';
-  const signature=devices.map(d=>d.key||[d.vendor,d.name,d.description].join('|')).join('\n');
+  const signature=(cfg.enabled?'on|':'off|')+devices.map(d=>d.key||[d.vendor,d.name,d.description].join('|')).join('\n');
   if(signature!==rgbDeviceSignature){
     rgbDeviceSignature=signature;
     const box=$('#rgbDevices');
