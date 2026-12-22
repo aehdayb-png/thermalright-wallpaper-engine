@@ -75,6 +75,8 @@ function renderHeader(){
   const usbMs=Number(st.sendMs||0).toFixed(1);
   const replaced=Number(st.queueReplacements||0);
   $('#fps').textContent=st.connected?`LCD frames ${panelFPS} fps · Preview ${previewFPS} fps · USB ${usbMs} ms · replaced ${replaced}`:`Preview ${previewFPS} fps`;
+  const activeItem=S.items.find(it=>it.id===S.config.active);
+  $('#nowPlaying').textContent=activeItem?activeItem.name:(S.config.screenOff?'Screen is off':'No wallpaper selected');
   $('#bOff').textContent=S.config.screenOff?'Screen on':'Screen off';
   $('#build').textContent=st.building||'';
   $('#errs').textContent=[st.buildError,st.connected?'':st.lastError].filter(Boolean).join('\n');
