@@ -34,6 +34,6 @@ The tested panel displayed correctly with engine rotation set to 180°. The app 
 
 The Go source is under `lcdlite/`. GitHub Actions runs the Go test suite and builds the Windows GUI executable on pushes to `main` and pull requests. Pushing a `v*` tag also publishes the EXE and a SHA-256 checksum.
 
-[Latest release: v0.3.0](https://github.com/aehdayb-png/thermalright-wallpaper-engine/releases/tag/v0.3.0)
+[Latest release: v0.4.0](https://github.com/aehdayb-png/thermalright-wallpaper-engine/releases/tag/v0.4.0)
 
 No local import script or PowerShell command is needed to prepare or build the repository.
