@@ -1,0 +1,51 @@
+nput type="range" data-k="x" min="0" max="1" step="0.005" value="${w.x}"><output>${Math.round(w.x*100)}%</output></div>
+      <div class="row"><label>Up / down</label><input type="range" data-k="y" min="0" max="1" step="0.005" value="${w.y}"><output>${Math.round(w.y*100)}%</output></div>
+      <div class="seg"><input type="color" data-k="color" value="${/^#[0-9a-f]{6}$/i.test(w.color)?w.color:'#ffffff'}">
+        <select data-k="align"><option value="left"${w.align==='left'?' selected':''}>align left</option><option value="center"${w.align==='center'?' selected':''}>align center</option><option value="right"${w.align==='right'?' selected':''}>align right</option></select>
+        <label class="chk" style="margin:0"><input type="checkbox" data-k="shadow"${w.shadow?' checked':''}> shadow</label></div>`;
+    d.addEventListener('input',e=>{
+      const k=e.target.dataset.k;if(!k)return;
+      let v=e.target.type==='checkbox'?e.target.checked:e.target.value;
+      if(e.target.type==='range')v=+v;
+      w[k]=v;
+      const out=e.target.parentElement.querySelector('output');
+      if(out)out.textContent=k==='size'?v+'%':Math.round(v*100)+'%';
+      save();
+      if(k==='kind')renderWidgets();
+    });
+    d.addEventListener('click',e=>{if(e.target.dataset.a==='del'){S.config.widgets.splice(i,1);save();renderWidgets()}});
+    box.appendChild(d);
+  });
+}
+
+$('#addW').onclick=()=>{S.config.widgets.push({id:'w'+Date.now(),kind:'cpu',text:'',format:'',x:.5,y:.85,align:'center',size:6,color:'#ffffff',shadow:true});save();renderWidgets()};
+$('#bOff').onclick=()=>{S.config.screenOff=!S.config.screenOff;save();renderHeader()};
+$('#bQuit').onclick=async()=>{if(confirm('Quit LCD Lite? The screen will stop updating.')){try{await api('/api/quit',{})}catch(e){}document.body.innerHTML='<p style="padding:30px">LCD Lite has quit. You can close this tab.</p>'}};
+$('#bDiag').onclick=async()=>{$('#diagTxt').textContent=await api('/api/diag');$('#diag').showModal()};
+$('#dClose').onclick=()=>$('#diag').close();
+$('#dCopy').onclick=()=>{navigator.clipboard.writeText($('#diagTxt').textContent).then(()=>toast('Copied'))};
+$$('#tabs button').forEach(b=>b.onclick=()=>{$$('#tabs button').forEach(x=>x.classList.toggle('on',x===b));$$('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+b.dataset.p))});
+
+async function upload(files){
+  if(!files.length)return;
+  const fd=new FormData();[...files].forEach(f=>fd.append('f',f,f.name));
+  toast(`Uploading ${files.length} file(s)…`);
+  try{const r=await api('/api/upload',fd,true);if(r.errors?.length)toast(r.errors.join('\n'));else toast('Added');await refresh()}catch(e){toast(e.message)}
+}
+const drop=$('#drop');
+drop.onclick=()=>$('#file').click();
+$('#file').onchange=e=>{upload(e.target.files);e.target.value=''};
+['dragenter','dragover'].forEach(ev=>document.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')}));
+['dragleave','drop'].forEach(ev=>document.addEventListener(ev,e=>{e.preventDefault();if(ev==='drop')upload(e.dataTransfer.files);drop.classList.remove('over')}));
+
+async function refresh(){const cur=S&&JSON.stringify(S.config);S=await api('/api/state');if(!painters.length)setup();paint();lastVer=-1;poll()}
+async function poll(){
+  try{
+    const st=await api('/api/status');S.status=st;renderHeader();
+    if(st.frameVer!==lastVer){lastVer=st.frameVer;if(st.frameVer>0)$('#prev').src='/api/preview.jpg?v='+st.frameVer}
+  }catch(e){$('#conn').textContent='LCD Lite stopped';$('#conn').className='pill bad'}
+}
+refresh().then(()=>setInterval(poll,1000));
+</script>
+</body>
+</html>

@@ -1,0 +1,189 @@
+package engine
+
+import (
+	"bytes"
+	"image"
+	"image/color"
+	"image/gif"
+	"image/jpeg"
+	"image/png"
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+
+	"lcdlite/internal/config"
+	"lcdlite/internal/proto"
+	"lcdlite/internal/usb"
+)
+
+func gradientPNG(w, h int) []byte {
+	im := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			im.SetRGBA(x, y, color.RGBA{uint8(x * 255 / w), uint8(y * 255 / h), 120, 255})
+		}
+	}
+	var b bytes.Buffer
+	png.Encode(&b, im)
+	return b.Bytes()
+}
+
+func testGIF() []byte {
+	var g gif.GIF
+	pal := color.Palette{color.Black, color.RGBA{255, 0, 0, 255}, color.RGBA{0, 255, 0, 255}, color.RGBA{0, 0, 255, 255}}
+	for i := 0; i < 4; i++ {
+		fr := image.NewPaletted(image.Rect(0, 0, 160, 90), pal)
+		for y := 0; y < 90; y++ {
+			for x := 0; x < 160; x++ {
+				fr.SetColorIndex(x, y, uint8(1+(i+x/40)%3))
+			}
+		}
+		g.Image = append(g.Image, fr)
+		g.Delay = append(g.Delay, 5)
+	}
+	var b bytes.Buffer
+	gif.EncodeAll(&b, &g)
+	return b.Bytes()
+}
+
+type env struct {
+	e   *Engine
+	lib *Library
+	cfg *config.Store
+	dir string
+}
+
+func newEnv(t *testing.T, opener func() (proto.Transport, error)) *env {
+	dir := t.TempDir()
+	cfg, err := config.Open(filepath.Join(dir, "cfg"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Update(func(c *config.Config) { c.KeepaliveMs = 200 })
+	lib, err := OpenLibrary(filepath.Join(dir, "lib"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := New(cfg, lib, filepath.Join(dir, "cache"))
+	e.Opener = opener
+	e.Start()
+	t.Cleanup(e.Stop)
+	return &env{e, lib, cfg, dir}
+}
+
+func waitFor(t *testing.T, d time.Duration, what string, f func() bool) {
+	t.Helper()
+	end := time.Now().Add(d)
+	for time.Now().Before(end) {
+		if f() {
+			return
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	t.Fatalf("timeout waiting for %s\n%s", what, RecentLog(15))
+}
+
+func TestStaticImageOverlayKeepaliveAndReconnect(t *testing.T) {
+	out := t.TempDir()
+	var mu sync.Mutex
+	var sims []*usb.Sim
+	opener := func() (proto.Transport, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		s := usb.NewSim(out, 99, 1) // PM 99 is unknown -> falls back to 2400x1080
+		if len(sims) == 0 {
+			s.FailAt = 4 // first connection dies after 4 frames
+		}
+		sims = append(sims, s)
+		return s, nil
+	}
+	v := newEnv(t, opener)
+	it, err := v.lib.Add("grad.png", bytes.NewReader(gradientPNG(3000, 2000)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	v.cfg.Update(func(c *config.Config) { c.Active = it.ID })
+	v.e.Reload()
+
+	waitFor(t, 10*time.Second, "first frames", func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(sims) > 0 && sims[0].Frames.Load() >= 3
+	})
+	// the unplug at frame 4 must trigger a reconnect with a fresh handshake
+	waitFor(t, 15*time.Second, "reconnect", func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(sims) > 1 && sims[1].Frames.Load() >= 3
+	})
+	st := v.e.Status()
+	if !st.Connected || st.W != 2400 || st.H != 1080 || st.ResKnown {
+		t.Fatalf("status %+v", st)
+	}
+	mu.Lock()
+	s := sims[1]
+	mu.Unlock()
+	if s.LastW != 2400 || s.LastH != 1080 || s.LastSize > proto.MaxPayload {
+		t.Fatalf("frame %dx%d size %d", s.LastW, s.LastH, s.LastSize)
+	}
+	b, _ := os.ReadFile(filepath.Join(out, "last.jpg"))
+	im, err := jpeg.Decode(bytes.NewReader(b))
+	if err != nil || im.Bounds().Dx() != 2400 || im.Bounds().Dy() != 1080 {
+		t.Fatalf("decode: %v %v", err, im)
+	}
+	os.WriteFile("/tmp/test_overlay.jpg", b, 0o644)
+	// keepalive: frames keep flowing for a static picture
+	n0 := s.Frames.Load()
+	time.Sleep(900 * time.Millisecond)
+	if s.Frames.Load() < n0+3 {
+		t.Fatalf("keepalive too slow: %d -> %d", n0, s.Frames.Load())
+	}
+}
+
+func TestRotationBrightnessGIF(t *testing.T) {
+	out := t.TempDir()
+	sim := usb.NewSim(out, 99, 1)
+	var once sync.Once
+	v := newEnv(t, func() (proto.Transport, error) {
+		var tr proto.Transport = sim
+		first := false
+		once.Do(func() { first = true })
+		if !first {
+			return nil, os.ErrNotExist
+		}
+		return tr, nil
+	})
+	it, err := v.lib.Add("anim.gif", bytes.NewReader(testGIF()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	v.cfg.Update(func(c *config.Config) {
+		c.Active, c.Rotation, c.Brightness, c.FitMode = it.ID, 90, 50, "fill"
+	})
+	v.e.Reload()
+	waitFor(t, 15*time.Second, "gif frames", func() bool { return sim.Frames.Load() >= 6 })
+	if v.e.Status().Source != "gif" {
+		t.Fatalf("source %q", v.e.Status().Source)
+	}
+	// native size stays 2400x1080 even though the logical canvas is rotated
+	if sim.LastW != 2400 || sim.LastH != 1080 {
+		t.Fatalf("native size %dx%d", sim.LastW, sim.LastH)
+	}
+	// second start must reuse the on-disk cache
+	ents, _ := os.ReadDir(v.e.CacheDir)
+	if len(ents) < 2 {
+		t.Fatalf("cache files: %v", ents)
+	}
+}
+
+func TestNightWindow(t *testing.T) {
+	at := func(h, m int) time.Time { return time.Date(2026, 1, 1, h, m, 0, 0, time.UTC) }
+	if !inWindow(at(23, 30), "23:00", "07:00") || !inWindow(at(3, 0), "23:00", "07:00") || inWindow(at(12, 0), "23:00", "07:00") {
+		t.Fatal("overnight window")
+	}
+	if !inWindow(at(13, 0), "12:00", "14:00") || inWindow(at(15, 0), "12:00", "14:00") {
+		t.Fatal("same-day window")
+	}
+}

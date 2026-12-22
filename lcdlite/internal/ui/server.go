@@ -17,7 +17,7 @@ import (
 	"lcdlite/internal/engine"
 )
 
-//go:embed web/index.html
+//go:embed web/index.part*.html
 var webFS embed.FS
 
 type Server struct {
@@ -119,7 +119,12 @@ func (s *Server) index(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, "<h3>LCD Lite</h3><p>Open the control page from the LCD Lite tray icon (or run lcdlite.exe again).</p>")
 		return
 	}
-	b, _ := webFS.ReadFile("web/index.html")
+	var b []byte
+	for i := 1; i <= 4; i++ {
+		part, err := webFS.ReadFile(fmt.Sprintf("web/index.part%02d.html", i))
+		if err != nil { http.Error(w, "control page asset missing", http.StatusInternalServerError); return }
+		b = append(b, part...)
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Write(b)

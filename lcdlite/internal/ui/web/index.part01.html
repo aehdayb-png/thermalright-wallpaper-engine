@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LCD Lite</title>
+<style>
+:root{--bg:#0e1116;--card:#171b22;--line:#262c36;--tx:#e6e9ef;--mu:#8b94a5;--ac:#4f8cff;--ok:#3ecf8e;--bad:#ff5d5d;--warn:#ffb020}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,Segoe UI,Roboto,sans-serif}
+header{display:flex;gap:12px;align-items:center;padding:12px 20px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
+header h1{font-size:16px;margin:0;font-weight:650}
+.pill{padding:3px 10px;border-radius:99px;font-size:12px;background:#222a35;color:var(--mu)}
+.pill.ok{background:#12301f;color:var(--ok)} .pill.bad{background:#3a1717;color:var(--bad)}
+.sp{flex:1}
+button,select,input[type=text],input[type=time],input[type=number]{background:#202734;color:var(--tx);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font:inherit}
+button{cursor:pointer} button:hover{border-color:var(--ac)} button.pri{background:var(--ac);border-color:var(--ac);color:#fff}
+button.dng:hover{border-color:var(--bad);color:var(--bad)}
+main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;padding:16px 20px;max-width:1400px;margin:auto}
+@media(max-width:1000px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.card h2{font-size:13px;margin:0 0 10px;color:var(--mu);text-transform:uppercase;letter-spacing:.06em;font-weight:600}
+#prevwrap{background:#000;border-radius:10px;overflow:hidden;aspect-ratio:var(--ar,2.2222);display:flex;align-items:center;justify-content:center}
+#prev{width:100%;height:100%;object-fit:contain;transform:rotate(180deg)}
+.note{color:var(--mu);font-size:12px;margin-top:8px}
+.err{color:var(--bad);font-size:12px;margin-top:8px;white-space:pre-wrap}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.tile{position:relative;border:2px solid transparent;border-radius:10px;overflow:hidden;background:#0b0e13;cursor:pointer;aspect-ratio:16/9}
+.tile.on{border-color:var(--ac)} .tile img{width:100%;height:100%;object-fit:cover;display:block}
+.tile .ph{display:flex;height:100%;align-items:center;justify-content:center;color:var(--mu);font-size:26px}
+.tile .nm{position:absolute;left:0;right:0;bottom:0;padding:14px 6px 4px;font-size:11px;background:linear-gradient(transparent,#000c);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .tag{position:absolute;top:5px;left:5px;font-size:10px;background:#000a;border-radius:5px;padding:1px 5px}
+.tile .x{position:absolute;top:4px;right:4px;display:none;padding:0 7px;line-height:20px}
+.tile:hover .x{display:block}
+.tile .pl{position:absolute;top:5px;right:5px;display:none;background:#000a;border-radius:5px;padding:1px 5px;font-size:11px}
+.tile:hover .pl,.tile .pl.on{display:block}
+.drop{border:2px dashed var(--line);border-radius:10px;padding:14px;text-align:center;color:var(--mu);margin-bottom:10px;cursor:pointer}
+.drop.over{border-color:var(--ac);color:var(--tx)}
+.row{display:grid;grid-template-columns:120px 1fr 54px;gap:10px;align-items:center;margin:8px 0}
+.row label{color:var(--mu)} .row output{text-align:right;color:var(--mu);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--ac)}
+.seg{display:flex;gap:6px;flex-wrap:wrap}.seg button.on{background:var(--ac);border-color:var(--ac);color:#fff}
+.tabs{display:flex;gap:4px;margin-bottom:10px;flex-wrap:wrap}.tabs button{border-radius:99px;padding:5px 14px}
+.tabs button.on{background:#2b3547;border-color:#3b4a66}
+.pane{display:none}.pane.on{display:block}
+.wd{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:8px 0}
+.wd .top{display:flex;gap:8px;align-items:center;margin-bottom:6px}
+.wd .top input[type=text]{flex:1;min-width:0}
+.chk{display:flex;gap:8px;align-items:center;margin:8px 0}
+dialog{background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:14px;width:min(820px,92vw)}
+dialog::backdrop{background:#000a}
+pre{white-space:pre-wrap;word-break:break-all;background:#0b0e13;border-radius:8px;padding:10px;max-height:55vh;overflow:auto;font-size:12px}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#222a35;border:1px solid var(--line);padding:8px 16px;border-radius:10px;display:none;z-index:9}
+</style>
+</head>
+<body>
+<header>
+  <h1>LCD Lite</h1>
+  <span id="conn" class="pill">starting…</span>
+  <span id="res" class="pill"></span>
+  <span id="fps" class="pill"></span>
+  <span class="sp"></span>
+  <button id="bOff" title="Show black on the panel">Screen off</button>
+  <button id="bDiag">Diagnostics</button>
+  <button id="bQuit" class="dng">Quit</button>
+</header>
+<main>
+  <section>
+    <div class="card">
+      <h2>Live preview</h2>
+      <div id="prevwrap"><img id="prev" alt=""></div>
+      <div id="build" class="note"></div>
+      <div id="errs" class="err"></div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h2>Wallpapers</h2>
+      <div id="drop" class="drop">Drop images, GIFs or videos here, or click to choose<br><span class="note">PNG · JPG · GIF · MP4/MKV/WebM (video needs ffmpeg)</span></div>
+      <input id="file" type="file" multiple hidden accept="image/*,video/*,.mkv,.webp">
+      <div id="items" class="grid"></div>
+    </div>
+  </section>
+  <section class="card

@@ -1,0 +1,70 @@
+">
+      <div class="tabs" id="tabs">
+        <button data-p="pic" class="on">Picture</button><button data-p="wid">Widgets</button><button data-p="pl">Schedule</button><button data-p="set">Settings</button>
+      </div>
+
+      <div class="pane on" id="p-pic">
+        <div class="row"><label>Fit</label><div class="seg" id="fit"><button data-v="fill">Fill</button><button data-v="fit">Fit</button><button data-v="stretch">Stretch</button></div><span></span></div>
+        <div class="row"><label>Zoom</label><input type="range" id="zoom" min="1" max="3" step="0.01"><output></output></div>
+        <div class="row"><label>Pan left / right</label><input type="range" id="offX" min="-1" max="1" step="0.01"><output></output></div>
+        <div class="row"><label>Pan up / down</label><input type="range" id="offY" min="-1" max="1" step="0.01"><output></output></div>
+        <div class="row"><label>Brightness</label><input type="range" id="brightness" min="0" max="100" step="1"><output></output></div>
+        <div class="row"><label>Rotate</label><div class="seg" id="rotation"><button data-v="0">0°</button><button data-v="90">90°</button><button data-v="180">180°</button><button data-v="270">270°</button></div><span></span></div>
+        <div class="note">Zoom and pan apply to still images in Fill mode. Rotate if your cooler is mounted sideways.</div>
+      </div>
+
+      <div class="pane" id="p-wid">
+        <div class="note" style="margin:0 0 6px">Live text drawn on still wallpapers. Animated GIF/video play without widgets to keep CPU near zero.</div>
+        <div id="wlist"></div>
+        <div class="seg" style="margin-top:8px">
+          <button id="addW">+ Add widget</button>
+        </div>
+      </div>
+
+      <div class="pane" id="p-pl">
+        <div class="chk"><input type="checkbox" id="plOn"><label for="plOn">Rotate wallpapers automatically</label></div>
+        <div class="row"><label>Every</label><input type="range" id="plInt" min="5" max="3600" step="5"><output></output></div>
+        <div class="chk"><input type="checkbox" id="plShuf"><label for="plShuf">Shuffle</label></div>
+        <div class="note">Tick “↻” on the wallpapers you want in the rotation.</div>
+        <hr style="border-color:var(--line);margin:14px 0">
+        <div class="chk"><input type="checkbox" id="nOn"><label for="nOn">Night dimming</label></div>
+        <div class="row"><label>From / to</label><div class="seg"><input type="time" id="nStart"><input type="time" id="nEnd"></div><span></span></div>
+        <div class="row"><label>Night brightness</label><input type="range" id="nBr" min="0" max="100"><output></output></div>
+      </div>
+
+      <div class="pane" id="p-set">
+        <div class="chk"><input type="checkbox" id="auto"><label for="auto">Start with Windows (in the tray)</label></div>
+        <div class="chk"><input type="checkbox" id="openui"><label for="openui">Open this page when LCD Lite starts</label></div>
+        <div class="row"><label>Keep-alive</label><input type="range" id="keepaliveMs" min="200" max="3000" step="100"><output></output></div>
+        <div class="row"><label>Video FPS</label><input type="range" id="videoFps" min="10" max="60" step="1"><output></output></div>
+        <div class="row"><label>Video max length</label><input type="range" id="videoMaxSec" min="5" max="300" step="5"><output></output></div>
+        <hr style="border-color:var(--line);margin:14px 0">
+        <div class="note" style="margin:0 0 6px">Panel size is detected from the screen. If it is not recognised, this size is used:</div>
+        <div class="seg"><input type="number" id="resW" style="width:90px"> × <input type="number" id="resH" style="width:90px"></div>
+        <div class="chk"><input type="checkbox" id="forceRes"><label for="forceRes">Always use this size</label></div>
+        <div class="note" id="about"></div>
+      </div>
+    </div>
+  </section>
+</main>
+<dialog id="diag"><h3 style="margin-top:0">Diagnostics</h3><pre id="diagTxt"></pre><div class="seg"><button id="dCopy" class="pri">Copy</button><button id="dClose">Close</button></div></dialog>
+<div id="toast"></div>
+<script>
+"use strict";
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+let S=null, saveT=null, lastVer=-1;
+const H={'X-Requested-With':'lcdlite'};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',3500)}
+async function api(path,body,raw){
+  const r=await fetch(path,body===undefined?{}:{method:'POST',headers:raw?H:{...H,'Content-Type':'application/json'},body:raw?body:JSON.stringify(body)});
+  if(!r.ok) throw new Error((await r.text())||r.statusText);
+  return r.headers.get('content-type')?.includes('json')?r.json():r.text();
+}
+function save(){clearTimeout(saveT);saveT=setTimeout(()=>api('/api/config',S.config).catch(e=>toast(e.message)),150)}
+const fmt={zoom:v=>(+v).toFixed(2)+'×',offX:v=>(+v).toFixed(2),offY:v=>(+v).toFixed(2),brightness:v=>v+'%',keepaliveMs:v=>v+' ms',videoFps:v=>v+' fps',videoMaxSec:v=>v+' s',plInt:v=>v>=60?(v/60).toFixed(v%60?1:0)+' min':v+' s',nBr:v=>v+'%'};
+
+function bindRange(id,get,set){
+  const el=$('#'+id), out=el.parentElement.querySelector('output');
+  el.addEventListener('input',()=>{set(+el.value);out.textContent=(fmt[id]||String)(el.value);save()});
+  return ()=>{el.value=get();ou
