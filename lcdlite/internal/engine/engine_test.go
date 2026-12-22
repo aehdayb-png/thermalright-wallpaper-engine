@@ -2,6 +2,8 @@ package engine
 
 import (
 	"bytes"
+	"errors"
+	"strings"
 	"image"
 	"image/color"
 	"image/gif"
@@ -233,6 +235,56 @@ func TestPreviewFrameVersionsStayMonotonic(t *testing.T) {
 	_, version := e.PreviewFrame()
 	if version != workers {
 		t.Fatalf("got preview version %d, want %d", version, workers)
+	}
+}
+
+func TestGIFFrameDurationPreservesShortDelays(t *testing.T) {
+	cases := []struct {
+		delay int
+		want  time.Duration
+	}{
+		{delay: 0, want: 100 * time.Millisecond},
+		{delay: 1, want: 10 * time.Millisecond},
+		{delay: 2, want: 20 * time.Millisecond},
+		{delay: 5, want: 50 * time.Millisecond},
+		{delay: 10, want: 100 * time.Millisecond},
+	}
+	for _, tc := range cases {
+		if got := gifFrameDuration(tc.delay); got != tc.want {
+			t.Errorf("gifFrameDuration(%d) = %v, want %v", tc.delay, got, tc.want)
+		}
+	}
+}
+
+func TestVideoOutputRejectsPartialFFmpegFailure(t *testing.T) {
+	err := validateVideoOutput(24, "decoder failed", errors.New("exit status 1"))
+	if err == nil || !strings.Contains(err.Error(), "24 frames") || !strings.Contains(err.Error(), "decoder failed") {
+		t.Fatalf("expected partial-output failure, got %v", err)
+	}
+	if err := validateVideoOutput(0, "", nil); err == nil {
+		t.Fatal("expected an error when FFmpeg produced no frames")
+	}
+	if err := validateVideoOutput(24, "", nil); err != nil {
+		t.Fatalf("valid output rejected: %v", err)
+	}
+}
+
+func TestPlaylistTimerConcurrentReset(t *testing.T) {
+	e := &Engine{}
+	const workers = 32
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for i := 0; i < workers; i++ {
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 100; j++ {
+				e.ResetPlaylistTimer()
+			}
+		}()
+	}
+	wg.Wait()
+	if e.lastSwap.Load() == 0 {
+		t.Fatal("playlist timer was not set")
 	}
 }
 
