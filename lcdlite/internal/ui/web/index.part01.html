@@ -89,7 +89,44 @@ dialog{background:var(--card);color:var(--tx);border:1px solid var(--line);borde
 dialog::backdrop{background:#000a}
 pre{white-space:pre-wrap;word-break:break-all;background:#0b0e13;border-radius:8px;padding:10px;max-height:55vh;overflow:auto;font-size:12px}
 #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#1b293b;border:1px solid #405774;padding:9px 16px;border-radius:12px;display:none;z-index:9;box-shadow:0 12px 32px #0008;max-width:min(90vw,620px)}
-@media(max-width:600px){header{gap:7px;padding:10px 12px}header h1{width:100%;font-size:15px}.sp{display:none}#fps{flex:1;min-width:100%;order:5;font-size:11px}.card{padding:13px;border-radius:13px}.row{grid-template-columns:100px minmax(0,1fr) 48px;gap:7px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.tile .x,.tile .rename{display:block;opacity:.92}.library-tools .note{font-size:11px}}@media(hover:none){.tile .x,.tile .rename{display:block;opacity:.92}}\n</style>
+@media(max-width:600px){header{gap:7px;padding:10px 12px}header h1{width:100%;font-size:15px}.sp{display:none}#fps{flex:1;min-width:100%;order:5;font-size:11px}.card{padding:13px;border-radius:13px}.row{grid-template-columns:100px minmax(0,1fr) 48px;gap:7px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.tile .x,.tile .rename{display:block;opacity:.92}.library-tools .note{font-size:11px}}@media(hover:none){.tile .x,.tile .rename{display:block;opacity:.92}}\n<style>
+/* v0.6 visual refresh */
+:root{--bg:#080d15;--card:#101a28;--card2:#172538;--line:#263a52;--tx:#f2f6fc;--mu:#9aabc0;--ac:#62a7ff;--ok:#55ddb0;--radius:18px}
+body{background:radial-gradient(ellipse at 78% -10%,#183251 0,transparent 38%),radial-gradient(ellipse at 0% 30%,#101c30 0,transparent 42%),var(--bg);font-size:14px}
+header{padding:15px clamp(16px,3.5vw,38px);background:#080e17ed;border-bottom-color:#26384c}
+header h1{font-size:18px;letter-spacing:-.04em}
+.pill{padding:5px 11px;border:1px solid #2a3d54;background:#121e2c}
+main{max-width:1640px;gap:22px;padding:26px clamp(16px,3.5vw,38px)}
+.card{padding:20px 22px;border-radius:18px;background:linear-gradient(145deg,#172438 0%,#101925 62%);border-color:#2a3b50;box-shadow:0 18px 44px #0004}
+.card h2{font-size:13px;color:#c0cee0;letter-spacing:.075em}
+.card-head{margin-bottom:14px}
+#prevwrap{border-radius:15px;border-color:#354c68;box-shadow:0 8px 24px #0005,inset 0 0 24px #0008}
+#prev{image-rendering:auto}
+.now-playing{padding:14px 4px 1px}
+#nowPlaying{font-size:14px}
+.grid{grid-template-columns:repeat(auto-fill,minmax(185px,1fr));gap:14px}
+.tile{border-radius:14px;border-color:#30445d;aspect-ratio:16/9}
+.tile:hover{transform:translateY(-3px);box-shadow:0 10px 22px #0005}
+.tile .nm{font-size:12px;padding:18px 10px 7px}
+.tile .pl{padding:5px 9px;border-radius:8px;font-size:10px;box-shadow:0 3px 10px #0005}
+.tile .x,.tile .rename{border-radius:7px}
+.drop{border-radius:14px;padding:25px 18px;background:linear-gradient(120deg,#14263b,#101a28);border-color:#496888;font-size:14px}
+.library-tools{margin:0 0 14px}
+.library-tools input{padding:9px 12px;border-radius:10px}
+.tabs{gap:6px;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.tabs button{padding:8px 15px;border-radius:10px;background:#111c2a;border-color:#2a3c52}
+.tabs button.on{background:#24446a;border-color:#477fba;color:#fff}
+.row{grid-template-columns:130px minmax(0,1fr) 58px;margin:12px 0}
+.row label{font-size:13px;color:#c1cede}
+input[type=range]{accent-color:#68b1ff}
+button,select,input[type=text],input[type=search],input[type=time],input[type=number]{border-radius:10px}
+button.pri{background:linear-gradient(135deg,#3689ed,#5ba9ff)}
+.rotation-card{padding:15px 16px;border-radius:15px}
+.wd{border-radius:14px;background:#0e1825}
+@media(max-width:900px){main{gap:14px;padding-top:16px}.card{padding:16px}}
+@media(max-width:600px){header h1{font-size:16px}.card{padding:14px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.tile .nm{font-size:11px}.row{grid-template-columns:105px minmax(0,1fr) 48px}}
+</style>
+</style>
 </head>
 <body>
 <header>
