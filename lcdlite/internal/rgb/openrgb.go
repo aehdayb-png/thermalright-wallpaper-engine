@@ -178,7 +178,7 @@ func parseDevice(id uint32,b []byte,protocol uint32)(Device,error){
 func (c *Client) SetColor(deviceID uint32, zoneID int, ledCount int, red,green,blue uint8) error {
 	if ledCount<1||ledCount>65535{return fmt.Errorf("invalid LED count %d",ledCount)}
 	if !c.customMode[deviceID] { if err:=c.write(deviceID,packetCustomMode,nil);err!=nil{return err}; c.customMode[deviceID]=true }
-	color:=uint32(red)<<16|uint32(green)<<8|uint32(blue)
+	color:=uint32(blue)<<16|uint32(green)<<8|uint32(red)
 	var data []byte
 	if zoneID>=0{
 		data=make([]byte,10+4*ledCount)
