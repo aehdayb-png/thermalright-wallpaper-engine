@@ -32,12 +32,12 @@ jobs:
         with:
           go-version: "1.24.x"
           cache-dependency-path: lcdlite/go.mod
-      - name: Build
+      - name: Build GUI executable
         working-directory: lcdlite
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          go build -trimpath -ldflags="-s -w" -o dist/Thermalright-Wallpaper-Engine.exe .
+          go build -trimpath -ldflags="-s -w -H=windowsgui" -o dist/Thermalright-Wallpaper-Engine.exe .
           if (!(Test-Path dist/Thermalright-Wallpaper-Engine.exe)) { throw "Build did not produce the executable." }
       - name: Create checksum
         working-directory: lcdlite
