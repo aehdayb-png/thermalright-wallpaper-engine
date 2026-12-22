@@ -73,6 +73,15 @@ func Connect(address string) (*Client, error) {
 	return c,nil
 }
 
+func (c *Client) Ping() error {
+	_ = c.conn.SetDeadline(time.Now().Add(time.Second))
+	defer c.conn.SetDeadline(time.Time{})
+	p,err:=c.request(0,packetCount,nil)
+	if err!=nil{return fmt.Errorf("OpenRGB SDK health check: %w",err)}
+	if len(p.data)<4{return errors.New("invalid OpenRGB device-count response")}
+	return nil
+}
+
 func (c *Client) Close() error { if c==nil||c.conn==nil{return nil}; return c.conn.Close() }
 func (c *Client) Devices() []Device { return append([]Device(nil),c.devices...) }
 func (d Device) Key() string { return d.Vendor + "|" + d.Name + "|" + d.Description }
