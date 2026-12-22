@@ -127,8 +127,9 @@ func TestStaticImageOverlayKeepaliveAndReconnect(t *testing.T) {
 	mu.Lock()
 	s := sims[1]
 	mu.Unlock()
-	if s.LastW != 2400 || s.LastH != 1080 || s.LastSize > proto.MaxPayload {
-		t.Fatalf("frame %dx%d size %d", s.LastW, s.LastH, s.LastSize)
+	lastW, lastH, lastSize := s.LastFrameInfo()
+	if lastW != 2400 || lastH != 1080 || lastSize > proto.MaxPayload {
+		t.Fatalf("frame %dx%d size %d", lastW, lastH, lastSize)
 	}
 	b, _ := os.ReadFile(filepath.Join(out, "last.jpg"))
 	im, err := jpeg.Decode(bytes.NewReader(b))
@@ -170,8 +171,9 @@ func TestRotationBrightnessGIF(t *testing.T) {
 		t.Fatalf("source %q", v.e.Status().Source)
 	}
 	// native size stays 2400x1080 even though the logical canvas is rotated
-	if sim.LastW != 2400 || sim.LastH != 1080 {
-		t.Fatalf("native size %dx%d", sim.LastW, sim.LastH)
+	lastW, lastH, _ := sim.LastFrameInfo()
+	if lastW != 2400 || lastH != 1080 {
+		t.Fatalf("native size %dx%d", lastW, lastH)
 	}
 	// second start must reuse the on-disk cache
 	ents, _ := os.ReadDir(v.e.CacheDir)
