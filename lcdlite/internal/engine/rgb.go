@@ -130,7 +130,7 @@ func (e *Engine) rgbLoop() {
 			}
 		}
 
-		timer := time.NewTimer(250 * time.Millisecond)
+		timer := time.NewTimer(500 * time.Millisecond)
 		select {
 		case <-e.ctx.Done():
 			if !timer.Stop() { <-timer.C }
