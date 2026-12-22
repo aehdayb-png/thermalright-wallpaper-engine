@@ -93,6 +93,7 @@ type Engine struct {
 	srcSig  string
 	kick    chan struct{}
 	wake    chan struct{}
+	rgbWake chan struct{}
 	nativeW atomic.Int64
 	nativeH atomic.Int64
 
@@ -108,7 +109,7 @@ type Engine struct {
 
 func New(cfg *config.Store, lib *Library, cacheDir string) *Engine {
 	return &Engine{Cfg: cfg, Lib: lib, CacheDir: cacheDir, stats: sysinfo.New(),
-		kick: make(chan struct{}, 1), wake: make(chan struct{}, 1)}
+		kick: make(chan struct{}, 1), wake: make(chan struct{}, 1), rgbWake: make(chan struct{}, 1)}
 }
 
 // Start launches the background loops; Stop cancels them.
@@ -140,10 +141,8 @@ func (e *Engine) Stop() {
 
 // Reload asks the builder to re-evaluate the configuration.
 func (e *Engine) Reload() {
-	select {
-	case e.kick <- struct{}{}:
-	default:
-	}
+	select { case e.kick <- struct{}{}: default: }
+	select { case e.rgbWake <- struct{}{}: default: }
 }
 
 func (e *Engine) wakeSender() {
