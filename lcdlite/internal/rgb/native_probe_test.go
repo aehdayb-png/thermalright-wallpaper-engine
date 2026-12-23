@@ -16,14 +16,14 @@ func TestParseNativeHardwareInfo(t *testing.T) {
 	report[10] = 0x04
 	report[11] = 1
 	copy(report[12:40], "B850 AORUS ELITE WIFI7 ICE")
-	binary.LittleEndian.PutUint32(report[44:48], 0x00020100) // RGB
-	binary.LittleEndian.PutUint32(report[48:52], 0x00000102) // BGR
+	binary.LittleEndian.PutUint32(report[44:48], 0x00000102) // RGB
+	binary.LittleEndian.PutUint32(report[48:52], 0x00020100) // BGR
 	binary.LittleEndian.PutUint32(report[56:60], 0x094001DF)
 
 	calibration := make([]byte, 64)
 	calibration[0] = 0xCC
-	binary.LittleEndian.PutUint32(calibration[4:8], 0x00020100) // RGB
-	binary.LittleEndian.PutUint32(calibration[8:12], 0x00010200) // GRB
+	binary.LittleEndian.PutUint32(calibration[4:8], 0x00000102) // RGB
+	binary.LittleEndian.PutUint32(calibration[8:12], 0x00010002) // GRB
 
 	got, err := ParseNativeHardwareInfo(report, calibration, 64)
 	if err != nil {
