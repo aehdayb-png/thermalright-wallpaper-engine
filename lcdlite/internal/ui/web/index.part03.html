@@ -40,6 +40,23 @@ function setup(){
   }
   const au=$('#auto');au.addEventListener('change',()=>api('/api/autostart',{enabled:au.checked}).catch(e=>{toast(e.message);au.checked=!au.checked}));
   painters.push(()=>au.checked=S.autostart);
+  const scanButton=$('#nativeRGBScan');
+  scanButton.addEventListener('click',async()=>{
+    const original=scanButton.textContent;
+    scanButton.disabled=true;
+    scanButton.textContent='Scanning…';
+    try{
+      await api('/api/rgb/scan',{});
+      await refresh();
+      toast('Read-only controller scan complete');
+    }catch(e){
+      try{await refresh()}catch(_){}
+      toast(e.message);
+    }finally{
+      scanButton.disabled=false;
+      scanButton.textContent=original;
+    }
+  });
 }
 
 function renderHeader(){
@@ -106,15 +123,14 @@ function renderRGB(){
   sampleCard.className='rotation-card '+(sampling?'running':'rgb-status-off');
   $('#rgbColorDetail').textContent=st.rgbLastError|| (sampling?(validColor?'Dominant color · sampling every '+(S.config.rgb.updateMs||1200)+' ms':'Waiting for a live preview frame…'):'Color analysis is off. Enable it to preview the wallpaper’s dominant color.');
   const devices=Array.isArray(st.nativeRGBDevices)?st.nativeRGBDevices:[];
-  const paused=String(st.nativeRGBLastError||'').toLowerCase().includes('paused');
   const found=devices.length>0;
   const card=$('#lightingStatusCard');
-  if(paused){
-    $('#nativeLightingTitle').textContent='Native lighting detection is paused';
-    $('#nativeLightingPill').textContent='Paused';
-    $('#nativeLightingDetail').textContent='LCD playback and preview are independent. Motherboard lighting control is not active in this build.';
-    $('#nativeMotherboardDetail').textContent='Detection is paused; no controller scan or lighting changes are being performed.';
-    $('#nativeMotherboardPill').textContent='Paused';
+  if(!st.nativeRGBScanned){
+    $('#nativeLightingTitle').textContent='Controller not scanned';
+    $('#nativeLightingPill').textContent='Not checked';
+    $('#nativeLightingDetail').textContent=st.nativeRGBLastError||'No hardware scan has run. Click “Scan controller (read-only)” when ready.';
+    $('#nativeMotherboardDetail').textContent='Not scanned yet. No HID output or lighting changes have occurred.';
+    $('#nativeMotherboardPill').textContent='Not checked';
     card.className='rotation-card rgb-status-off';
     return;
   }
@@ -130,7 +146,7 @@ function renderRGB(){
   $('#nativeLightingTitle').textContent=found?'Supported lighting controller found':'No supported lighting controller found';
   $('#nativeLightingPill').textContent=found?'Detected':'Not detected';
   $('#nativeLightingDetail').textContent=st.nativeRGBLastError|| (found?'A compatible controller was detected. Color control is not enabled yet.':'Only supported controllers can be detected; other devices are not changed.');
-  $('#nativeMotherboardDetail').textContent=found?devices.map(d=>d.name||'Gigabyte HID controller').join(', '):'No supported Gigabyte IT5711 lighting interface detected.';
+  $('#nativeMotherboardDetail').textContent=found?devices.map(d=>(d.name||'Gigabyte HID controller')+' · VID:PID '+Number(d.vid).toString(16).padStart(4,'0').toUpperCase()+':'+Number(d.pid).toString(16).padStart(4,'0').toUpperCase()+' · usage '+Number(d.usagePage).toString(16).toUpperCase()+':'+Number(d.usage).toString(16).toUpperCase()+' · feature report '+d.featureReportBytes+' bytes').join(' | '):'No supported Gigabyte IT5711 lighting interface detected.';
   $('#nativeMotherboardPill').textContent=found?'Detected':'Not detected';
   card.className='rotation-card '+(found?'rgb-status-live':'rgb-status-off');
 }
