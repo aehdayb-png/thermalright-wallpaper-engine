@@ -36,12 +36,6 @@ function setup(){
     const el=$('#'+id);el.addEventListener('change',()=>{c()[key]=+el.value;save()});
     painters.push(()=>el.value=c()[key]);
   }
-  $('#rgbDevices').addEventListener('change',e=>{
-    const key=e.target.dataset.key;if(!key)return;
-    const selected=new Set(c().rgb.selected||[]);
-    if(e.target.checked)selected.add(key);else selected.delete(key);
-    c().rgb.selected=[...selected];save();renderRGB();
-  });
   const au=$('#auto');au.addEventListener('change',()=>api('/api/autostart',{enabled:au.checked}).catch(e=>{toast(e.message);au.checked=!au.checked}));
   painters.push(()=>au.checked=S.autostart);
 }
@@ -96,9 +90,39 @@ function renderHeader(){
   $('#about').textContent=`Thermalright Wallpaper Engine ${S.version} · PM ${st.pm} / SUB ${st.sub}${st.ffmpeg?' · ffmpeg found':' · ffmpeg not found (needed for video)'}`;
 }
 
-// Native lighting status is currently presented as a capability roadmap.
-// Live device state will be wired after the safe HID command path is verified.
-function renderRGB(){}
+// Report native lighting honestly. Detection and writes are paused until the
+// HID path is independently validated; this must never block LCD features.
+function renderRGB(){
+  const st=S.status||{};
+  const devices=Array.isArray(st.nativeRGBDevices)?st.nativeRGBDevices:[];
+  const paused=String(st.nativeRGBLastError||'').toLowerCase().includes('paused');
+  const found=devices.length>0;
+  const card=$('#lightingStatusCard');
+  if(paused){
+    $('#nativeLightingTitle').textContent='Native lighting detection is paused';
+    $('#nativeLightingPill').textContent='Paused';
+    $('#nativeLightingDetail').textContent='LCD playback and preview are independent. Motherboard lighting control is not active in this build.';
+    $('#nativeMotherboardDetail').textContent='Detection is paused; no controller scan or lighting changes are being performed.';
+    $('#nativeMotherboardPill').textContent='Paused';
+    card.className='rotation-card rgb-status-off';
+    return;
+  }
+  if(!st.nativeRGBScanned){
+    $('#nativeLightingTitle').textContent='Native lighting status unavailable';
+    $('#nativeLightingPill').textContent='Not checked';
+    $('#nativeLightingDetail').textContent=st.nativeRGBLastError||'No native lighting scan has run.';
+    $('#nativeMotherboardDetail').textContent='No controller scan has run.';
+    $('#nativeMotherboardPill').textContent='Not checked';
+    card.className='rotation-card rgb-status-off';
+    return;
+  }
+  $('#nativeLightingTitle').textContent=found?'Supported lighting controller found':'No supported lighting controller found';
+  $('#nativeLightingPill').textContent=found?'Detected':'Not detected';
+  $('#nativeLightingDetail').textContent=st.nativeRGBLastError|| (found?'A compatible controller was detected. Color control is not enabled yet.':'Only supported controllers can be detected; other devices are not changed.');
+  $('#nativeMotherboardDetail').textContent=found?devices.map(d=>d.name||'Gigabyte HID controller').join(', '):'No supported Gigabyte IT5711 lighting interface detected.';
+  $('#nativeMotherboardPill').textContent=found?'Detected':'Not detected';
+  card.className='rotation-card '+(found?'rgb-status-live':'rgb-status-off');
+}
 
 function renderItems(){
   const box=$('#items'), pl=new Set(S.config.playlist.ids);

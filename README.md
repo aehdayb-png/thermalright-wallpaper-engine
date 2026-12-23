@@ -29,16 +29,16 @@ The tested panel displayed correctly with engine rotation set to 180°. The app 
 - GIF frame delays preserve 10 ms timing increments; zero-delay frames use a 100 ms fallback.
 - Diagnostics distinguish new media frames, keep-alive writes, average USB write time, and queue replacements.
 - Wallpaper library search and rename controls.
-- Native read-only discovery for the Gigabyte IT5711 RGB controller, with a dedicated Lighting panel for the motherboard, motherboard-connected AIO ARGB fans, and Kingston RGB RAM.
+- A dedicated Lighting panel that clearly reports the current native RGB detection status. Detection and color writes are paused until the controller protocol is independently validated.
 
 ## Lighting support
 
-The Lighting page currently performs read-only detection of the Gigabyte IT5711 controller. It does not yet change LED colors. AIO fans connected to a motherboard ARGB header are controlled through the motherboard header; Kingston FURY RGB RAM output remains disabled until a safe native control method is verified. LCD playback and preview do not depend on RGB detection.
+The Lighting page currently reports that native RGB detection is paused. No RGB hardware is accessed or changed. AIO fans connected to a motherboard ARGB header remain controlled by the motherboard's existing settings; Kingston FURY RGB RAM is not written to. RGB work remains isolated from LCD playback and preview.
 
 ## Source, builds and releases
 
 The Go source is under `lcdlite/`. GitHub Actions runs the Go test suite and builds the Windows GUI executable on pushes to `main` and pull requests. Pushing a `v*` tag also publishes the EXE and a SHA-256 checksum.
 
-[Latest release: v0.8.0](https://github.com/aehdayb-png/thermalright-wallpaper-engine/releases/tag/v0.8.0)
+[Latest release: v0.8.4](https://github.com/aehdayb-png/thermalright-wallpaper-engine/releases/tag/v0.8.4)
 
 No local import script or PowerShell command is needed to prepare or build the repository.
