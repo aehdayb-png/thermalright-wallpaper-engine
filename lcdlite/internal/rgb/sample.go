@@ -38,7 +38,14 @@ func SampleJPEG(data []byte) (uint8, uint8, uint8, error) {
 		}
 	}
 	var best *bucket
-	for _, v := range hist { if best == nil || v.count > best.count { best = v } }
+	var bestKey uint16
+	for key, v := range hist {
+		// Break equal-count ties by bucket key so identical frames always
+		// produce the same color (Go map iteration order is randomized).
+		if best == nil || v.count > best.count || (v.count == best.count && key < bestKey) {
+			best, bestKey = v, key
+		}
+	}
 	if best == nil { return 0,0,0,errors.New("empty JPEG frame") }
 	n := best.count
 	return uint8(best.r/n), uint8(best.g/n), uint8(best.b/n), nil
