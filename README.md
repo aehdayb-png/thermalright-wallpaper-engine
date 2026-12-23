@@ -33,7 +33,7 @@ The tested panel displayed correctly with engine rotation set to 180°. The app 
 
 ## Lighting support
 
-The Lighting page currently performs read-only detection of the Gigabyte IT5711 controller. It does not yet change LED colors. AIO fans connected to a motherboard ARGB header are controlled through the motherboard header; Kingston FURY RGB RAM output remains disabled until a safe native control method is verified. LCD playback and preview do not depend on RGB detection.
+The Lighting page currently reports that native RGB detection is paused. No RGB hardware is accessed or changed. AIO fans connected to a motherboard ARGB header remain controlled by the motherboard's existing settings; Kingston FURY RGB RAM is not written to. RGB work remains isolated from LCD playback and preview.
 
 ## Source, builds and releases
 
