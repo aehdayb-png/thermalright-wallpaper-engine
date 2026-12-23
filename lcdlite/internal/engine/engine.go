@@ -60,6 +60,9 @@ type Status struct {
 	RGBLastError string `json:"rgbLastError"`
 	RGBColor string `json:"rgbColor"`
 	RGBDevices []rgb.Device `json:"rgbDevices"`
+	NativeRGBScanned bool `json:"nativeRGBScanned"`
+	NativeRGBLastError string `json:"nativeRGBLastError"`
+	NativeRGBDevices []rgb.NativeController `json:"nativeRGBDevices"`
 }
 
 type previewSnapshot struct {
@@ -191,6 +194,7 @@ func (e *Engine) Status() Status {
 	st.FFmpeg = FindFFmpeg() != ""
 	cfg := e.Cfg.Get()
 	st.RGBDevices = append([]rgb.Device(nil), st.RGBDevices...)
+	st.NativeRGBDevices = append([]rgb.NativeController(nil), st.NativeRGBDevices...)
 	st.RotationEnabled = cfg.Playlist.Enabled
 	st.RotationIntervalSec = cfg.Playlist.IntervalSec
 	st.RotationCount = len(e.validPlaylistIDs(cfg.Playlist.IDs))

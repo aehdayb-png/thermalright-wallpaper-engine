@@ -1,6 +1,6 @@
 ">
       <div class="tabs" id="tabs">
-        <button data-p="pic" class="on">Picture</button><button data-p="wid">Widgets</button><button data-p="pl">Rotation</button><button data-p="rgb">RGB Sync</button><button data-p="set">Settings</button>
+        <button data-p="pic" class="on">Picture</button><button data-p="wid">Widgets</button><button data-p="pl">Rotation</button><button data-p="rgb">Lighting</button><button data-p="set">Settings</button>
       </div>
 
       <div class="pane on" id="p-pic">
@@ -37,16 +37,27 @@
       </div>
 
       <div class="pane" id="p-rgb">
-        <div class="rotation-card" id="rgbStatusCard">
-          <div class="rotation-top"><span class="rotation-dot"></span><strong id="rgbStatusTitle" class="rotation-title">RGB Sync is off</strong><span id="rgbColorSwatch" style="width:22px;height:22px;border-radius:6px;border:1px solid #ffffff55;background:#202734"></span></div>
-          <p id="rgbStatusDetail" class="rotation-detail">RGB control is optional and does not affect LCD playback.</p>
+        <div class="rotation-card rgb-status-off" id="lightingStatusCard">
+          <div class="rotation-top"><span class="rotation-dot"></span><strong id="nativeLightingTitle" class="rotation-title">Checking native lighting hardware…</strong><span id="nativeLightingPill" class="pill">Scanning</span></div>
+          <p id="nativeLightingDetail" class="rotation-detail">Scanning supported motherboard lighting controllers. This check is read-only and will not change your lighting.</p>
         </div>
-        <div class="chk"><input type="checkbox" id="rgbOn"><label for="rgbOn">Enable RGB color sync</label></div>
-        <div class="row"><label>Update interval</label><input type="range" id="rgbUpdateMs" min="500" max="5000" step="100"><output></output></div>
-        <div class="note">OpenRGB must be running with its SDK server enabled on this PC (127.0.0.1:6742). For RAM detection, OpenRGB may need administrator access and its supported memory driver.</div>
-        <div class="card-head" style="margin-top:16px"><h2>Detected devices</h2><span id="rgbDeviceCount" class="pill">Not scanned</span></div>
-        <div id="rgbDevices" class="rgb-devices"><div class="note">Enable RGB Sync to detect devices.</div></div>
-        <div class="note">Select the motherboard controller and RAM controller you want to sync. AIO fans connected to a motherboard ARGB header are controlled through that motherboard zone. This feature changes lighting only; it does not control the AIO LCD. Turning sync off stops further updates; OpenRGB may keep the last applied color until another effect/profile is selected.</div>
+        <div class="card-head" style="margin-top:16px"><h2>Your hardware</h2><span class="pill">Support status</span></div>
+        <div class="rgb-devices">
+          <div class="rgb-device">
+            <span class="meta"><strong>GIGABYTE B850 AORUS ELITE WIFI7 ICE</strong><small>Motherboard lighting controller · Native HID</small><span id="nativeMotherboardDetail" class="zones">Checking for the supported controller…</span></span>
+            <span id="nativeMotherboardPill" class="pill">Scanning</span>
+          </div>
+          <div class="rgb-device">
+            <span class="meta"><strong>Thermalright Wonder Vision 360 UB</strong><small>AIO fan lighting · Controlled through the motherboard ARGB header when connected there</small><span class="zones">The AIO LCD uses a separate USB connection and will remain independent.</span></span>
+            <span class="pill">Via motherboard</span>
+          </div>
+          <div class="rgb-device">
+            <span class="meta"><strong>Kingston FURY Renegade RGB DDR5</strong><small>Memory lighting · Separate SMBus control path</small><span class="zones">Direct memory writes are not enabled until a safe method is verified.</span></span>
+            <span class="pill">Research</span>
+          </div>
+        </div>
+        <div class="card-head" style="margin-top:16px"><h2>Planned controls</h2></div>
+        <div class="note">• Match lighting to the dominant color of the current wallpaper or GIF.<br>• Choose which supported devices and motherboard ARGB zones follow the wallpaper.<br>• Show live detection, sync activity, and clear errors here.<br>• Keep RGB work isolated so it cannot interrupt LCD playback or preview.</div>
       </div>
 
       <div class="pane" id="p-set">
