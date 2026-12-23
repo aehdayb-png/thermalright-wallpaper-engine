@@ -59,6 +59,7 @@ type Status struct {
 	RGBConnected bool `json:"rgbConnected"`
 	RGBLastError string `json:"rgbLastError"`
 	RGBColor string `json:"rgbColor"`
+	RGBSampling bool `json:"rgbSampling"`
 	RGBDevices []rgb.Device `json:"rgbDevices"`
 	NativeRGBScanned bool `json:"nativeRGBScanned"`
 	NativeRGBLastError string `json:"nativeRGBLastError"`
@@ -128,6 +129,7 @@ func (e *Engine) Start() {
 	go e.deviceLoop()
 	go e.builderLoop()
 	go e.scheduleLoop()
+	go e.rgbColorLoop() // isolated sampler; never touches USB or HID
 	e.Reload()
 }
 
