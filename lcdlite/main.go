@@ -24,7 +24,25 @@ import (
 	"lcdlite/internal/ui"
 )
 
+var crashDiagnosticFile *os.File
+
+// configureCrashDiagnostics captures panics from every goroutine. A recover in
+// main cannot see panics raised by engine or tray worker goroutines.
+func configureCrashDiagnostics() {
+	path := filepath.Join(os.TempDir(), "LCDLite-startup-diagnostic.log")
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return
+	}
+	if err := debug.SetCrashOutput(f, debug.CrashOptions{}); err != nil {
+		_ = f.Close()
+		return
+	}
+	crashDiagnosticFile = f
+}
+
 func main() {
+	configureCrashDiagnostics()
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			msg := fmt.Sprintf("LCD Lite startup panic: %v\n%s", recovered, debug.Stack())
