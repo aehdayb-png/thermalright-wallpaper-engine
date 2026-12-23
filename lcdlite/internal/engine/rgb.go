@@ -13,17 +13,35 @@ import (
 func (e *Engine) ScanNativeRGB() error {
 	e.nativeScanMu.Lock()
 	defer e.nativeScanMu.Unlock()
-	return scanNativeRGBWith(e, rgb.DiscoverNative)
+	return scanNativeRGBWith(e, rgb.DiscoverNative, rgb.ProbeNative)
 }
 
 // scanNativeRGBWith is split out so tests can inject a scanner without hardware.
-func scanNativeRGBWith(e *Engine, discover func() ([]rgb.NativeController, error)) error {
+func scanNativeRGBWith(e *Engine, discover func() ([]rgb.NativeController, error), probe func(rgb.NativeController) (rgb.NativeHardwareInfo, error)) error {
 	devices, err := discoverNativeSafely(discover)
 	setNativeRGBState(e, devices, err)
 	if err != nil {
 		Logf("user-requested native RGB scan: %v", err)
+		return err
 	}
-	return err
+	if len(devices) == 0 {
+		return nil
+	}
+
+	info, probeErr := probe(devices[0])
+	e.mu.Lock()
+	if probeErr != nil {
+		e.st.NativeRGBLastError = "Controller detected, but its information report could not be read: " + probeErr.Error()
+		e.st.NativeRGBInfo = nil
+	} else {
+		e.st.NativeRGBInfo = &info
+		e.st.NativeRGBLastError = ""
+	}
+	e.mu.Unlock()
+	if probeErr != nil {
+		Logf("user-requested native RGB information query: %v", probeErr)
+	}
+	return probeErr
 }
 
 func setNativeRGBState(e *Engine, devices []rgb.NativeController, err error) {
@@ -31,6 +49,7 @@ func setNativeRGBState(e *Engine, devices []rgb.NativeController, err error) {
 	defer e.mu.Unlock()
 	e.st.NativeRGBScanned = true
 	e.st.NativeRGBDevices = devices
+	e.st.NativeRGBInfo = nil
 	e.st.NativeRGBLastError = ""
 	if err != nil {
 		e.st.NativeRGBLastError = err.Error()
