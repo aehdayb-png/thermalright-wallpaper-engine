@@ -20,8 +20,6 @@ function setup(){
     bindCheck('plOn',()=>c().playlist.enabled,v=>c().playlist.enabled=v),
     bindRange('plInt',()=>c().playlist.intervalSec,v=>c().playlist.intervalSec=v),
     bindCheck('plShuf',()=>c().playlist.shuffle,v=>c().playlist.shuffle=v),
-    bindCheck('rgbOn',()=>c().rgb.enabled,v=>c().rgb.enabled=v),
-    bindRange('rgbUpdateMs',()=>c().rgb.updateMs,v=>c().rgb.updateMs=v),
     bindCheck('nOn',()=>c().night.enabled,v=>c().night.enabled=v),
     bindRange('nBr',()=>c().night.brightness,v=>c().night.brightness=v),
     bindCheck('openui',()=>c().openUi,v=>c().openUi=v),
@@ -98,51 +96,9 @@ function renderHeader(){
   $('#about').textContent=`Thermalright Wallpaper Engine ${S.version} · PM ${st.pm} / SUB ${st.sub}${st.ffmpeg?' · ffmpeg found':' · ffmpeg not found (needed for video)'}`;
 }
 
-let rgbDeviceSignature=null;
-function renderRGB(){
-  if(!S)return;
-  const cfg=S.config.rgb||{enabled:false,selected:[],updateMs:1200};
-  const st=S.status||{}, devices=st.rgbDevices||[], selected=new Set(cfg.selected||[]);
-  const card=$('#rgbStatusCard'), title=$('#rgbStatusTitle'), detail=$('#rgbStatusDetail');
-  card.className='rotation-card '+(!cfg.enabled?'rgb-status-off':st.rgbConnected?'rgb-status-live':'rgb-status-error');
-  if(!cfg.enabled){
-    title.textContent='RGB Sync is off';
-    detail.textContent='Disabled. LCD playback runs normally and no RGB sampling or hardware connection is active.';
-  }else if(!st.rgbConnected){
-    title.textContent='Waiting for OpenRGB';
-    detail.textContent=st.rgbLastError||'Start OpenRGB and enable its local SDK server to detect lighting devices.';
-  }else if(selected.size===0){
-    title.textContent='OpenRGB connected · choose devices';
-    detail.textContent=devices.length+' controller(s) detected. Select the motherboard and RAM controllers to sync.';
-  }else if(st.rgbLastError){
-    title.textContent='Connected · action needed';
-    detail.textContent=st.rgbLastError;
-  }else{
-    title.textContent='RGB Sync active';
-    detail.textContent=selected.size+' selected controller(s) · '+(st.rgbColor?'Current sampled color '+st.rgbColor:'Waiting for a wallpaper frame');
-  }
-  $('#rgbColorSwatch').style.background=st.rgbColor||'#202734';
-  $('#rgbDeviceCount').textContent=cfg.enabled?(st.rgbConnected?devices.length+' detected':'Not connected'):'Not scanned';
-  const signature=(cfg.enabled?'on|':'off|')+devices.map(d=>d.key||[d.vendor,d.name,d.description].join('|')).join('\n');
-  if(signature!==rgbDeviceSignature){
-    rgbDeviceSignature=signature;
-    const box=$('#rgbDevices');
-    if(!cfg.enabled)box.innerHTML='<div class="note">Enable RGB Sync to detect devices.</div>';
-    else if(!devices.length)box.innerHTML='<div class="note">No devices detected yet. Check that the OpenRGB SDK server is enabled.</div>';
-    else box.innerHTML=devices.map(d=>{
-      const key=d.key||[d.vendor,d.name,d.description].join('|');
-      const zones=(d.zones||[]).map(z=>esc(z.name)+' ('+z.leds+' LEDs)').join(' · ');
-      return '<label class="rgb-device"><input type="checkbox" data-key="'+esc(key)+'"><span class="meta"><strong>'+esc(d.name||'Unknown controller')+'</strong><small>'+esc([d.vendor,d.description].filter(Boolean).join(' · '))+' · '+d.leds+' LEDs</small>'+(zones?'<span class="zones">'+zones+'</span>':'')+'</span></label>';
-    }).join('');
-  }
-  $('#rgbDevices input[data-key]').forEach(el=>{
-    if(document.activeElement!==el)el.checked=selected.has(el.dataset.key);
-  });
-  const on=$('#rgbOn');if(document.activeElement!==on)on.checked=!!cfg.enabled;
-  const interval=$('#rgbUpdateMs'), output=interval.parentElement.querySelector('output');
-  if(document.activeElement!==interval)interval.value=cfg.updateMs||1200;
-  output.textContent=((cfg.updateMs||1200)/1000).toFixed(1)+' s';
-}
+// Native lighting status is currently presented as a capability roadmap.
+// Live device state will be wired after the safe HID command path is verified.
+function renderRGB(){}
 
 function renderItems(){
   const box=$('#items'), pl=new Set(S.config.playlist.ids);
