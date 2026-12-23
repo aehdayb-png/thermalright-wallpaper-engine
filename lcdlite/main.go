@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -24,6 +25,15 @@ import (
 )
 
 func main() {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			msg := fmt.Sprintf("LCD Lite startup panic: %v\\n%s", recovered, debug.Stack())
+			writeStartupDiagnostic(msg)
+			attachConsole()
+			fmt.Fprintln(os.Stderr, msg)
+			os.Exit(2)
+		}
+	}()
 	args := os.Args[1:]
 	cmd := ""
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
@@ -38,6 +48,10 @@ func main() {
 	secs := fs.Int("secs", 8, "test: seconds to show the test card")
 	size := fs.String("size", "", "test: force a panel size such as 2400x1080")
 	if err := fs.Parse(args); err != nil {
+		msg := fmt.Sprintf("LCD Lite argument parse error: %v\\nargs=%q", err, os.Args[1:])
+		writeStartupDiagnostic(msg)
+		attachConsole()
+		fmt.Fprintln(os.Stderr, msg)
 		os.Exit(2)
 	}
 	switch cmd {
@@ -68,10 +82,18 @@ func main() {
 		return
 	case "", "run":
 	default:
-		fmt.Fprintln(os.Stderr, "usage: lcdlite [run|probe|test|version] [--minimized] [--simulate] [--port N] [--data DIR]")
+		msg := fmt.Sprintf("LCD Lite unknown command %q; args=%q", cmd, os.Args[1:])
+		writeStartupDiagnostic(msg)
+		attachConsole()
+		fmt.Fprintln(os.Stderr, msg)
 		os.Exit(2)
 	}
 	run(*minimized, *simulate, *simDir, *port, *dataDir)
+}
+
+func writeStartupDiagnostic(msg string) {
+	path := filepath.Join(os.TempDir(), "LCDLite-startup-diagnostic.log")
+	_ = os.WriteFile(path, []byte(time.Now().Format(time.RFC3339)+"\\n"+msg+"\\n"), 0o600)
 }
 
 func fatal(msg string) {
