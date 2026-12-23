@@ -58,3 +58,86 @@ func (e *Engine) rgbLoop() {
 		}
 	}
 }
+
+
+// rgbColorLoop samples the latest immutable preview frame at a low rate.
+// It performs no device discovery or hardware writes and never blocks LCD
+// playback. The worker is enabled only when the user turns on color analysis.
+func (e *Engine) rgbColorLoop() {
+	ticker := time.NewTicker(250 * time.Millisecond)
+	defer ticker.Stop()
+
+	var wasEnabled bool
+	var initialized bool
+	var lastVersion int64
+	var lastSampleAt time.Time
+	var current [3]uint8
+
+	for {
+		select {
+		case <-e.ctx.Done():
+			return
+		case <-ticker.C:
+		}
+
+		settings := e.Cfg.GetRGB()
+		if !settings.Enabled {
+			if wasEnabled {
+				e.mu.Lock()
+				e.st.RGBSampling = false
+				e.st.RGBColor = ""
+				e.st.RGBLastError = ""
+				e.mu.Unlock()
+			}
+			wasEnabled = false
+			initialized = false
+			lastVersion = 0
+			lastSampleAt = time.Time{}
+			continue
+		}
+
+		if !wasEnabled {
+			e.mu.Lock()
+			e.st.RGBSampling = true
+			e.st.RGBLastError = ""
+			e.mu.Unlock()
+			wasEnabled = true
+		}
+
+		jpegFrame, version := e.PreviewFrame()
+		if len(jpegFrame) == 0 || version == 0 || version == lastVersion {
+			continue
+		}
+
+		interval := time.Duration(settings.UpdateMs) * time.Millisecond
+		if interval < 500*time.Millisecond {
+			interval = 500 * time.Millisecond
+		}
+		if !lastSampleAt.IsZero() && time.Since(lastSampleAt) < interval {
+			continue
+		}
+
+		r, g, b, err := rgb.SampleJPEG(jpegFrame)
+		lastVersion = version
+		lastSampleAt = time.Now()
+		if err != nil {
+			e.mu.Lock()
+			e.st.RGBLastError = err.Error()
+			e.mu.Unlock()
+			continue
+		}
+
+		next := [3]uint8{r, g, b}
+		if initialized {
+			current = rgb.BlendColor(current, next, 0.35)
+		} else {
+			current = next
+			initialized = true
+		}
+
+		e.mu.Lock()
+		e.st.RGBColor = rgb.ColorHex(current)
+		e.st.RGBLastError = ""
+		e.mu.Unlock()
+	}
+}
