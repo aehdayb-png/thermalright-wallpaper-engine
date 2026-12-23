@@ -122,7 +122,7 @@ func (e *Engine) Start() {
 	e.st.Simulated = e.Simulate
 	// Native RGB discovery is paused until its Windows HID implementation is
 	// independently validated. It must never be on the LCD startup path.
-	e.st.NativeRGBScanned = true
+	e.st.NativeRGBScanned = false
 	e.st.NativeRGBLastError = "Native RGB detection temporarily paused for stability"
 	e.mu.Unlock()
 	go e.deviceLoop()
