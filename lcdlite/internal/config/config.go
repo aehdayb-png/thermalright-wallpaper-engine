@@ -177,6 +177,11 @@ func merge(d, c Config) Config {
 	if c.Playlist.IntervalSec < 5 {
 		c.Playlist.IntervalSec = d.Playlist.IntervalSec
 	}
+	// Older settings files may not contain the widgets field. Restore defaults
+	// only when it is absent; an explicit empty slice still means "no widgets".
+	if c.Widgets == nil {
+		c.Widgets = append([]Widget(nil), d.Widgets...)
+	}
 	if c.RGB.Address == "" { c.RGB.Address = d.RGB.Address }
 	if c.RGB.UpdateMs < 500 { c.RGB.UpdateMs = d.RGB.UpdateMs }
 	if c.RGB.UpdateMs > 5000 { c.RGB.UpdateMs = 5000 }
