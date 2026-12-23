@@ -44,11 +44,11 @@ function setup(){
   scanButton.addEventListener('click',async()=>{
     const original=scanButton.textContent;
     scanButton.disabled=true;
-    scanButton.textContent='Scanning…';
+    scanButton.textContent='Reading controller…';
     try{
       await api('/api/rgb/scan',{});
       await refresh();
-      toast('Read-only controller scan complete');
+      toast('Controller information read');
     }catch(e){
       try{await refresh()}catch(_){}
       toast(e.message);
