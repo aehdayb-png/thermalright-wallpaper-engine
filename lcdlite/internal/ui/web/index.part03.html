@@ -27,6 +27,8 @@ function setup(){
     bindRange('videoFps',()=>c().videoFps,v=>c().videoFps=v),
     bindRange('videoMaxSec',()=>c().videoMaxSec,v=>c().videoMaxSec=v),
     bindCheck('forceRes',()=>c().forceRes,v=>c().forceRes=v),
+    bindCheck('rgbAnalyzeOn',()=>c().rgb.enabled,v=>c().rgb.enabled=v),
+    bindRange('rgbUpdateMs',()=>c().rgb.updateMs,v=>c().rgb.updateMs=v),
   ];
   for(const [id,key] of [['nStart','start'],['nEnd','end']]){
     const el=$('#'+id);el.addEventListener('change',()=>{c().night[key]=el.value;save()});
@@ -94,6 +96,15 @@ function renderHeader(){
 // HID path is independently validated; this must never block LCD features.
 function renderRGB(){
   const st=S.status||{};
+  const sampleCard=$('#rgbColorCard');
+  const sampled=String(st.rgbColor||'');
+  const validColor=/^#[0-9a-f]{6}$/i.test(sampled);
+  const sampling=!!st.rgbSampling;
+  $('#rgbColorSwatch').style.background=validColor?sampled:'#101722';
+  $('#rgbColorHex').textContent=validColor?sampled.toUpperCase():'No color sampled';
+  $('#rgbColorState').textContent=sampling?'Analyzing':'Off';
+  sampleCard.className='rotation-card '+(sampling?'running':'rgb-status-off');
+  $('#rgbColorDetail').textContent=st.rgbLastError|| (sampling?(validColor?'Dominant color · sampling every '+(S.config.rgb.updateMs||1200)+' ms':'Waiting for a live preview frame…'):'Color analysis is off. Enable it to preview the wallpaper’s dominant color.');
   const devices=Array.isArray(st.nativeRGBDevices)?st.nativeRGBDevices:[];
   const paused=String(st.nativeRGBLastError||'').toLowerCase().includes('paused');
   const found=devices.length>0;
