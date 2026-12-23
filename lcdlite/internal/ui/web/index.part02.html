@@ -38,14 +38,14 @@
 
       <div class="pane" id="p-rgb">
         <div class="rotation-card rgb-status-off" id="lightingStatusCard">
-          <div class="rotation-top"><span class="rotation-dot"></span><strong class="rotation-title">Native lighting integration · In development</strong><span class="pill">Preview</span></div>
-          <p class="rotation-detail">The app is moving to direct hardware control. No external RGB app or background SDK server will be required. Lighting output is not enabled in this build yet.</p>
+          <div class="rotation-top"><span class="rotation-dot"></span><strong id="nativeLightingTitle" class="rotation-title">Checking native lighting hardware…</strong><span id="nativeLightingPill" class="pill">Scanning</span></div>
+          <p id="nativeLightingDetail" class="rotation-detail">Scanning supported motherboard lighting controllers. This check is read-only and will not change your lighting.</p>
         </div>
         <div class="card-head" style="margin-top:16px"><h2>Your hardware</h2><span class="pill">Support status</span></div>
         <div class="rgb-devices">
           <div class="rgb-device rgb-status-live">
-            <span class="meta"><strong>GIGABYTE B850 AORUS ELITE WIFI7 ICE</strong><small>Motherboard lighting controller · Native HID detection foundation added</small><span class="zones">Next: connect the controller and verify safe lighting commands. No changes are sent to the motherboard yet.</span></span>
-            <span class="pill">In progress</span>
+            <span class="meta"><strong>GIGABYTE B850 AORUS ELITE WIFI7 ICE</strong><small>Motherboard lighting controller · Native HID</small><span id="nativeMotherboardDetail" class="zones">Checking for the supported controller…</span></span>
+            <span id="nativeMotherboardPill" class="pill">Scanning</span>
           </div>
           <div class="rgb-device">
             <span class="meta"><strong>Thermalright Wonder Vision 360 UB</strong><small>AIO fan lighting · Controlled through the motherboard ARGB header when connected there</small><span class="zones">The AIO LCD uses a separate USB connection and will remain independent.</span></span>
