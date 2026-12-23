@@ -155,9 +155,10 @@ func DiscoverNative() ([]NativeController, error) {
 		}
 		var caps nativeHIDCaps
 		status, _, _ := pNativeGetCaps.Call(preparsed, uintptr(unsafe.Pointer(&caps)))
-		pNativeFreePrep.Call(handle, preparsed)
+		pNativeFreePrep.Call(preparsed)
 		pNativeCloseHandle.Call(handle)
-		if uint32(status) != 0 {
+		// HidP_GetCaps returns HIDP_STATUS_SUCCESS (0x00110000), not BOOL.
+		if uint32(status) != 0x00110000 {
 			continue
 		}
 		if !isGigabyteRGBInterface(attrs.VendorID, attrs.ProductID, caps.UsagePage, caps.Usage) {
