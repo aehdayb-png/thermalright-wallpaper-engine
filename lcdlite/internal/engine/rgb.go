@@ -8,6 +8,24 @@ import (
 	"lcdlite/internal/rgb"
 )
 
+// ScanNativeRGB performs a single user-requested metadata-only HID scan.
+// It is intentionally never called from Engine.Start and never sends reports.
+func (e *Engine) ScanNativeRGB() error {
+	e.nativeScanMu.Lock()
+	defer e.nativeScanMu.Unlock()
+	return scanNativeRGBWith(e, rgb.DiscoverNative)
+}
+
+// scanNativeRGBWith is split out so tests can inject a scanner without hardware.
+func scanNativeRGBWith(e *Engine, discover func() ([]rgb.NativeController, error)) error {
+	devices, err := discoverNativeSafely(discover)
+	setNativeRGBState(e, devices, err)
+	if err != nil {
+		Logf("user-requested native RGB scan: %v", err)
+	}
+	return err
+}
+
 func setNativeRGBState(e *Engine, devices []rgb.NativeController, err error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -16,6 +34,8 @@ func setNativeRGBState(e *Engine, devices []rgb.NativeController, err error) {
 	e.st.NativeRGBLastError = ""
 	if err != nil {
 		e.st.NativeRGBLastError = err.Error()
+	} else if len(devices) == 0 {
+		e.st.NativeRGBLastError = "No supported Gigabyte IT5711 controller was found."
 	}
 }
 

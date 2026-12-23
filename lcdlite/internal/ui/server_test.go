@@ -57,6 +57,23 @@ func serveAuthed(s *Server, method, path string, body []byte) *httptest.Response
 	return w
 }
 
+func TestNativeRGBScanRequiresAuthAndPOST(t *testing.T) {
+	s, _, _ := testServer(t)
+
+	unauth := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8765/api/rgb/scan", nil)
+	unauth.Header.Set("X-Requested-With", "lcdlite")
+	unauthW := httptest.NewRecorder()
+	s.Handler().ServeHTTP(unauthW, unauth)
+	if unauthW.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated scan status = %d, want %d", unauthW.Code, http.StatusUnauthorized)
+	}
+
+	getW := serveAuthed(s, http.MethodGet, "/api/rgb/scan", nil)
+	if getW.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("GET scan status = %d, want %d", getW.Code, http.StatusMethodNotAllowed)
+	}
+}
+
 func TestSetConfigDoesNotRestoreStaleActiveWallpaper(t *testing.T) {
 	s, cfg, lib := testServer(t)
 	active := pngUpload(t, lib, "active")

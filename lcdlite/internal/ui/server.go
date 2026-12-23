@@ -44,6 +44,7 @@ func (s *Server) Handler() http.Handler {
 	api := func(pattern string, h http.HandlerFunc) { mux.HandleFunc(pattern, s.guard(h)) }
 	api("/api/state", s.state)
 	api("/api/status", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.E.Status()) })
+	api("/api/rgb/scan", s.rgbScan)
 	api("/api/config", s.setConfig)
 	api("/api/upload", s.upload)
 	api("/api/active", s.active)
@@ -137,6 +138,20 @@ func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	_ = json.NewEncoder(w).Encode(v)
+}
+
+// rgbScan runs only after an authenticated, explicit button click.
+// ScanNativeRGB is metadata-only and never sends HID output reports.
+func (s *Server) rgbScan(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST only", http.StatusMethodNotAllowed)
+		return
+	}
+	if err := s.E.ScanNativeRGB(); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true, "status": s.E.Status()})
 }
 
 func (s *Server) state(w http.ResponseWriter, r *http.Request) {

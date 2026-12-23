@@ -88,6 +88,7 @@ type Engine struct {
 	stats *sysinfo.Sampler
 
 	mu      sync.Mutex
+	nativeScanMu sync.Mutex // serialize user-requested read-only HID scans
 	st      Status
 	hsRaw   string
 	ctx     context.Context
@@ -124,7 +125,7 @@ func (e *Engine) Start() {
 	// Native RGB discovery is paused until its Windows HID implementation is
 	// independently validated. It must never be on the LCD startup path.
 	e.st.NativeRGBScanned = false
-	e.st.NativeRGBLastError = "Native RGB detection temporarily paused for stability"
+	e.st.NativeRGBLastError = "Controller has not been scanned. Use the read-only scan button."
 	e.mu.Unlock()
 	go e.deviceLoop()
 	go e.builderLoop()
