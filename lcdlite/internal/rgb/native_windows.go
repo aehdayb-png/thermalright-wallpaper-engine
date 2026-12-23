@@ -22,6 +22,8 @@ var (
 	pNativeGetPrep      = nativeHID.NewProc("HidD_GetPreparsedData")
 	pNativeFreePrep     = nativeHID.NewProc("HidD_FreePreparsedData")
 	pNativeGetCaps      = nativeHID.NewProc("HidP_GetCaps")
+	pNativeSetFeature   = nativeHID.NewProc("HidD_SetFeature")
+	pNativeGetFeature   = nativeHID.NewProc("HidD_GetFeature")
 	pNativeCreateFile   = nativeKernel32.NewProc("CreateFileW")
 	pNativeCloseHandle  = nativeKernel32.NewProc("CloseHandle")
 )
@@ -30,6 +32,8 @@ const (
 	nativeDIGCFPresent         = 0x00000002
 	nativeDIGCFDeviceInterface = 0x00000010
 	nativeOpenExisting         = 3
+	nativeGenericRead           = 0x80000000
+	nativeGenericWrite          = 0x40000000
 	nativeFileAttributeNormal  = 0x00000080
 	nativeShareRead            = 0x00000001
 	nativeShareWrite           = 0x00000002
@@ -177,4 +181,84 @@ func DiscoverNative() ([]NativeController, error) {
 		})
 	}
 	return found, nil
+}
+
+
+// ProbeNative performs an explicit IT5711 information query. The only
+// feature commands sent are 0x60 (controller information) and 0x61
+// (ARGB calibration). It does not send LED colors, effects, reset, or save
+// commands. This function is never called from application startup.
+func ProbeNative(controller NativeController) (NativeHardwareInfo, error) {
+	var info NativeHardwareInfo
+	if controller.path == "" {
+		return info, fmt.Errorf("controller path is unavailable; run discovery again")
+	}
+	if controller.FeatureReportBytes < 64 {
+		return info, fmt.Errorf("controller feature report is %d bytes; need at least 64", controller.FeatureReportBytes)
+	}
+
+	pathPtr, err := syscall.UTF16PtrFromString(controller.path)
+	if err != nil {
+		return info, fmt.Errorf("encode controller path: %w", err)
+	}
+	handle, _, callErr := pNativeCreateFile.Call(
+		uintptr(unsafe.Pointer(pathPtr)),
+		nativeGenericRead|nativeGenericWrite,
+		nativeShareRead|nativeShareWrite,
+		0,
+		nativeOpenExisting,
+		nativeFileAttributeNormal,
+		0,
+	)
+	if handle == ^uintptr(0) {
+		return info, nativeProbeCallError("open controller for information query", callErr)
+	}
+	defer pNativeCloseHandle.Call(handle)
+
+	report, err := readNativeInfoReport(handle, 0x60)
+	if err != nil {
+		return info, err
+	}
+
+	calibration, calErr := readNativeInfoReport(handle, 0x61)
+	if calErr != nil {
+		// Keep valid base information, but leave calibration unknown. The
+		// future color writer must refuse to operate without known calibration.
+		calibration = nil
+	}
+	return ParseNativeHardwareInfo(report, calibration, controller.FeatureReportBytes)
+}
+
+func readNativeInfoReport(handle uintptr, command byte) ([]byte, error) {
+	var request [64]byte
+	request[0] = 0xCC
+	request[1] = command
+
+	ok, _, callErr := pNativeSetFeature.Call(
+		handle,
+		uintptr(unsafe.Pointer(&request[0])),
+		uintptr(len(request)),
+	)
+	if ok == 0 {
+		return nil, nativeProbeCallError(fmt.Sprintf("request controller report 0x%02X", command), callErr)
+	}
+
+	var response [64]byte
+	response[0] = 0xCC
+	ok, _, callErr = pNativeGetFeature.Call(
+		handle,
+		uintptr(unsafe.Pointer(&response[0])),
+		uintptr(len(response)),
+	)
+	if ok == 0 {
+		return nil, nativeProbeCallError(fmt.Sprintf("read controller report 0x%02X", command), callErr)
+	}
+	return append([]byte(nil), response[:]...), nil
+}
+
+func nativeProbeCallError(operation string, callErr error) error {
+	if callErr != nil && callErr != syscall.Errno(0) {
+		return fmt.Errorf("%s: %w", operation, callErr)
+	}
+	return fmt.Errorf("%s failed", operation)
 }

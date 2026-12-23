@@ -64,6 +64,7 @@ type Status struct {
 	NativeRGBScanned bool `json:"nativeRGBScanned"`
 	NativeRGBLastError string `json:"nativeRGBLastError"`
 	NativeRGBDevices []rgb.NativeController `json:"nativeRGBDevices"`
+	NativeRGBInfo *rgb.NativeHardwareInfo `json:"nativeRGBInfo,omitempty"`
 }
 
 type previewSnapshot struct {
@@ -213,6 +214,10 @@ func (e *Engine) Status() Status {
 				st.RotationRemainingSec = int((remaining + time.Second - 1) / time.Second)
 			}
 		}
+	}
+	if st.NativeRGBInfo != nil {
+		info := *st.NativeRGBInfo
+		st.NativeRGBInfo = &info
 	}
 	return st
 }
