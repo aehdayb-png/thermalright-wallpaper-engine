@@ -144,7 +144,7 @@ function renderRGB(){
     const orders=(info.argbColorOrders||[]).join(' / ');
     const chip=Number(info.chipId||0).toString(16).toUpperCase().padStart(8,'0');
     const counts=(info.argbCountCodes||[]).join('/');
-    const product=info.productName||info.boardName||'IT5711 controller';
+    const product=info.boardName||info.productName||'IT5711 controller';
     $('#nativeMotherboardDetail').textContent=product+' · FW '+(info.firmwareVersion||'unknown')+' · chip 0x'+chip+' · ARGB order '+(orders||'unknown')+' · header codes '+(counts||'unknown')+' · calibration '+(info.calibrationAvailable?'read':'unavailable');
   }else{
     $('#nativeMotherboardDetail').textContent=found?devices.map(d=>(d.name||'Gigabyte HID controller')+' · VID:PID '+Number(d.vid).toString(16).padStart(4,'0').toUpperCase()+':'+Number(d.pid).toString(16).padStart(4,'0').toUpperCase()+' · usage '+Number(d.usagePage).toString(16).toUpperCase()+':'+Number(d.usage).toString(16).toUpperCase()+' · feature report '+d.featureReportBytes+' bytes').join(' | '):'No supported Gigabyte IT5711 lighting interface detected.';
