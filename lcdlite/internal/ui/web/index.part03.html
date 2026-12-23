@@ -36,12 +36,6 @@ function setup(){
     const el=$('#'+id);el.addEventListener('change',()=>{c()[key]=+el.value;save()});
     painters.push(()=>el.value=c()[key]);
   }
-  $('#rgbDevices').addEventListener('change',e=>{
-    const key=e.target.dataset.key;if(!key)return;
-    const selected=new Set(c().rgb.selected||[]);
-    if(e.target.checked)selected.add(key);else selected.delete(key);
-    c().rgb.selected=[...selected];save();renderRGB();
-  });
   const au=$('#auto');au.addEventListener('change',()=>api('/api/autostart',{enabled:au.checked}).catch(e=>{toast(e.message);au.checked=!au.checked}));
   painters.push(()=>au.checked=S.autostart);
 }
