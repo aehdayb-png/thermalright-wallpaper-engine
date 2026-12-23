@@ -27,7 +27,7 @@ import (
 func main() {
 	defer func() {
 		if recovered := recover(); recovered != nil {
-			msg := fmt.Sprintf("LCD Lite startup panic: %v\\n%s", recovered, debug.Stack())
+			msg := fmt.Sprintf("LCD Lite startup panic: %v\n%s", recovered, debug.Stack())
 			writeStartupDiagnostic(msg)
 			attachConsole()
 			fmt.Fprintln(os.Stderr, msg)
@@ -48,7 +48,7 @@ func main() {
 	secs := fs.Int("secs", 8, "test: seconds to show the test card")
 	size := fs.String("size", "", "test: force a panel size such as 2400x1080")
 	if err := fs.Parse(args); err != nil {
-		msg := fmt.Sprintf("LCD Lite argument parse error: %v\\nargs=%q", err, os.Args[1:])
+		msg := fmt.Sprintf("LCD Lite argument parse error: %v\nargs=%q", err, os.Args[1:])
 		writeStartupDiagnostic(msg)
 		attachConsole()
 		fmt.Fprintln(os.Stderr, msg)
@@ -93,7 +93,7 @@ func main() {
 
 func writeStartupDiagnostic(msg string) {
 	path := filepath.Join(os.TempDir(), "LCDLite-startup-diagnostic.log")
-	_ = os.WriteFile(path, []byte(time.Now().Format(time.RFC3339)+"\\n"+msg+"\\n"), 0o600)
+	_ = os.WriteFile(path, []byte(time.Now().Format(time.RFC3339)+"\n"+msg+"\n"), 0o600)
 }
 
 func fatal(msg string) {
