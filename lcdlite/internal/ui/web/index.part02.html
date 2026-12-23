@@ -37,6 +37,16 @@
       </div>
 
       <div class="pane" id="p-rgb">
+        <div class="rotation-card rgb-status-off" id="rgbColorCard">
+          <div class="rotation-top"><span class="rotation-dot"></span><strong class="rotation-title">Wallpaper color engine</strong><span id="rgbColorState" class="pill">Off</span></div>
+          <div class="rgb-color-row">
+            <div id="rgbColorSwatch" class="rgb-color-swatch"></div>
+            <div class="rgb-color-meta"><strong id="rgbColorHex">No color sampled</strong><p id="rgbColorDetail">Enable analysis to sample the current wallpaper.</p></div>
+          </div>
+        </div>
+        <div class="chk"><input type="checkbox" id="rgbAnalyzeOn"><label for="rgbAnalyzeOn">Analyze current wallpaper color</label></div>
+        <div class="row"><label>Sample every</label><input type="range" id="rgbUpdateMs" min="500" max="5000" step="100"><output></output></div>
+        <p class="note">This first stage analyzes the live wallpaper and smooths color changes. It is preview-only: no motherboard, RAM, fan, HID, SMBus, or USB lighting writes are performed. LCD playback is independent.</p>
         <div class="rotation-card rgb-status-off" id="lightingStatusCard">
           <div class="rotation-top"><span class="rotation-dot"></span><strong id="nativeLightingTitle" class="rotation-title">Checking native lighting hardware…</strong><span id="nativeLightingPill" class="pill">Scanning</span></div>
           <p id="nativeLightingDetail" class="rotation-detail">Scanning supported motherboard lighting controllers. This check is read-only and will not change your lighting.</p>
