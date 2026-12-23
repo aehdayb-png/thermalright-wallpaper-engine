@@ -8,8 +8,8 @@ import (
 	"lcdlite/internal/rgb"
 )
 
-// ScanNativeRGB performs a single user-requested metadata-only HID scan.
-// It is intentionally never called from Engine.Start and never sends reports.
+// ScanNativeRGB performs a single user-requested controller information probe.
+// It is never called from Engine.Start and never sends LED/effect/persistence reports.
 func (e *Engine) ScanNativeRGB() error {
 	e.nativeScanMu.Lock()
 	defer e.nativeScanMu.Unlock()
