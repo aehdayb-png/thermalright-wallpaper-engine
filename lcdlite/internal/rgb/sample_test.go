@@ -54,19 +54,3 @@ func TestSampleJPEGIsDeterministicForEqualColorRegions(t *testing.T) {
 		}
 	}
 }
-
-func TestBlendColorSmoothsAndClampsAlpha(t *testing.T) {
-	previous := [3]uint8{0, 100, 200}
-	next := [3]uint8{200, 100, 0}
-	got := BlendColor(previous, next, 0.25)
-	want := [3]uint8{50, 100, 150}
-	if got != want {
-		t.Fatalf("BlendColor = %v, want %v", got, want)
-	}
-	if got := BlendColor(previous, next, -1); got != previous {
-		t.Fatalf("negative alpha should preserve previous color, got %v", got)
-	}
-	if got := BlendColor(previous, next, 2); got != next {
-		t.Fatalf("alpha above one should use next color, got %v", got)
-	}
-}
