@@ -29,7 +29,7 @@ The tested panel displayed correctly with engine rotation set to 180°. The app 
 - GIF frame delays preserve 10 ms timing increments; zero-delay frames use a 100 ms fallback.
 - Diagnostics distinguish new media frames, keep-alive writes, average USB write time, and queue replacements.
 - Wallpaper library search and rename controls.
-- Native read-only discovery for the Gigabyte IT5711 RGB controller, with a dedicated Lighting panel for the motherboard, motherboard-connected AIO ARGB fans, and Kingston RGB RAM.
+- A dedicated Lighting panel that clearly reports the current native RGB detection status. Detection and color writes are paused until the controller protocol is independently validated.
 
 ## Lighting support
 
