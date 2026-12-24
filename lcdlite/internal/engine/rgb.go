@@ -20,7 +20,7 @@ func (e *Engine) ScanNativeRGB() error {
 	if active {
 		return fmt.Errorf("turn off native sync before scanning the controller again")
 	}
-	if err := scanNativeRGBWith(e, rgb.DiscoverNative, probeNativeSafely); err != nil {
+	if err := scanNativeRGBWith(e, rgb.DiscoverNative, rgb.ProbeNative); err != nil {
 		return err
 	}
 
