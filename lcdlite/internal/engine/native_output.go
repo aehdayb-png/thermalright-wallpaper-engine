@@ -122,10 +122,11 @@ func nativeFramesSignature(frames []rgb.NativeARGBFrame) string {
 	return b.String()
 }
 
-func runNativeRGBWriteSafely(controller rgb.NativeController, frames []rgb.NativeARGBFrame, current [6]uint8) (codes [6]uint8, err error) {
+func runNativeRGBWriteSafely(controller rgb.NativeController, frames []rgb.NativeARGBFrame, current [6]uint8) (codes [6]uint8, mayHaveChanged bool, err error) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			codes = current
+			mayHaveChanged = true // a panic can occur after a partial HID write
 			err = fmt.Errorf("native RGB output panic: %v", recovered)
 		}
 	}()
@@ -269,9 +270,14 @@ func (e *Engine) rgbHardwareLoop() {
 		}
 
 		e.nativeScanMu.Lock()
-		updatedCodes, writeErr := runNativeRGBWriteSafely(controller, frames, currentCodes)
+		updatedCodes, mayHaveChanged, writeErr := runNativeRGBWriteSafely(controller, frames, currentCodes)
 		e.nativeScanMu.Unlock()
 		if writeErr != nil {
+			if mayHaveChanged && !active {
+				// The HID call may have changed LED counts or mode before
+				// returning an error. Treat it as active so restore is attempted.
+				active = true
+			}
 			if active && !restore(false) {
 				continue
 			}
