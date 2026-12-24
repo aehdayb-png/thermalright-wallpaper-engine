@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"lcdlite/internal/config"
+
 	"lcdlite/internal/rgb"
 )
 
@@ -130,5 +132,88 @@ func TestScanNativeRGBWithRecordsProbeError(t *testing.T) {
 	}
 	if !strings.Contains(e.st.NativeRGBLastError, wantErr.Error()) {
 		t.Fatalf("probe error not reflected in status: %q", e.st.NativeRGBLastError)
+	}
+}
+
+
+func TestNativeFramesFromConfigMapsOnlySupportedARGBHeaders(t *testing.T) {
+	settings := config.RGBSync{NativeHeaders: []config.NativeRGBHeader{
+		{ID: "argb1", Enabled: true, LEDCount: 12},
+		{ID: "argb2", Enabled: false, LEDCount: 30},
+		{ID: "argb3", Enabled: true, LEDCount: 44},
+	}}
+	info := rgb.NativeHardwareInfo{
+		BoardName: supportedNativeBoard,
+		ChipID: 0x094001DF,
+		ARGBColorOrders: [4]string{"RGB", "BGR", "GRB", "RGB"},
+		CalibrationAvailable: true,
+	}
+	color := [3]uint8{0x12, 0x34, 0x56}
+	frames, err := nativeFramesFromConfig(settings, info, color)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(frames) != 2 {
+		t.Fatalf("frame count=%d, want 2", len(frames))
+	}
+	if frames[0].Header != rgb.IT5711ARGBHeader1 || frames[0].LEDCount != 12 || frames[0].ColorOrder != "RGB" {
+		t.Fatalf("unexpected D_LED1 frame: %+v", frames[0])
+	}
+	if frames[1].Header != rgb.IT5711ARGBHeader3 || frames[1].LEDCount != 44 || frames[1].ColorOrder != "GRB" {
+		t.Fatalf("unexpected D_LED3 frame: %+v", frames[1])
+	}
+	if frames[0].Color != color || frames[1].Color != color {
+		t.Fatalf("wallpaper color not propagated: %+v", frames)
+	}
+}
+
+func TestNativeFramesFromConfigRejectsUnsupportedBoard(t *testing.T) {
+	settings := config.RGBSync{NativeHeaders: []config.NativeRGBHeader{
+		{ID: "argb1", Enabled: true, LEDCount: 12},
+	}}
+	info := rgb.NativeHardwareInfo{BoardName: "Unknown board", ChipID: 0x094001DF, ARGBColorOrders: [4]string{"RGB"}}
+	if _, err := nativeFramesFromConfig(settings, info, [3]uint8{1, 2, 3}); err == nil {
+		t.Fatal("expected unsupported board to be rejected")
+	}
+}
+
+func TestNativeFramesFromConfigRequiresSelectionAndValidCount(t *testing.T) {
+	info := rgb.NativeHardwareInfo{BoardName: supportedNativeBoard, ChipID: 0x094001DF, ARGBColorOrders: [4]string{"RGB", "BGR", "GRB", "RGB"}, CalibrationAvailable: true}
+	cases := []config.RGBSync{
+		{},
+		{NativeHeaders: []config.NativeRGBHeader{{ID: "argb1", Enabled: true, LEDCount: 0}}},
+		{NativeHeaders: []config.NativeRGBHeader{{ID: "argb1", Enabled: true, LEDCount: 257}}},
+		{NativeHeaders: []config.NativeRGBHeader{{ID: "ram", Enabled: true, LEDCount: 12}}},
+		{NativeHeaders: []config.NativeRGBHeader{{ID: "argb1", Enabled: true, LEDCount: 12}, {ID: "argb1", Enabled: true, LEDCount: 24}}},
+	}
+	for i, settings := range cases {
+		if _, err := nativeFramesFromConfig(settings, info, [3]uint8{1, 2, 3}); err == nil {
+			t.Fatalf("case %d should be rejected", i)
+		}
+	}
+}
+
+func TestNativeFramesFromConfigRequiresCalibrationForThirdHeader(t *testing.T) {
+	settings := config.RGBSync{NativeHeaders: []config.NativeRGBHeader{{ID: "argb3", Enabled: true, LEDCount: 20}}}
+	info := rgb.NativeHardwareInfo{
+		BoardName: supportedNativeBoard, ChipID: 0x094001DF,
+		ARGBColorOrders: [4]string{"RGB", "BGR", "GRB", "RGB"},
+		CalibrationAvailable: false,
+	}
+	if _, err := nativeFramesFromConfig(settings, info, [3]uint8{1, 2, 3}); err == nil {
+		t.Fatal("D_LED3 must require calibration report")
+	}
+}
+
+func TestParseRGBHex(t *testing.T) {
+	got, err := parseRGBHex("#12aBef")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != [3]uint8{0x12, 0xAB, 0xEF} {
+		t.Fatalf("parsed color=%v", got)
+	}
+	if _, err := parseRGBHex("bad"); err == nil {
+		t.Fatal("expected invalid color error")
 	}
 }
