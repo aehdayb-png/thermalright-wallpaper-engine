@@ -135,8 +135,7 @@ function renderHeader(){
   $('#about').textContent=`Thermalright Wallpaper Engine ${S.version} · PM ${st.pm} / SUB ${st.sub}${st.ffmpeg?' · ffmpeg found':' · ffmpeg not found (needed for video)'}`;
 }
 
-// Report native lighting honestly. Detection and writes are paused until the
-// HID path is independently validated; this must never block LCD features.
+// Render optional native lighting status. This view is separate from LCD playback.
 function renderRGB(){
   const st=S.status||{};
   const outputCard=$('#nativeOutputCard');
