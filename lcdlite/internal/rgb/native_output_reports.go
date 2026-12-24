@@ -1,6 +1,6 @@
 package rgb
 
-import "fmt"
+import (\n\t"fmt"\n\t"strings"\n)
 
 func nativeARGBHeaderIndex(header byte) (int, error) {
 	switch header {
@@ -108,6 +108,29 @@ func SendNativeFeatureReports(sender func([]byte) error, reports [][]byte) error
 		if err := sender(report); err != nil {
 			return fmt.Errorf("send native RGB report %d: %w", i+1, err)
 		}
+	}
+	return nil
+}
+
+
+// SendNativeRestoreReports attempts every restore report even when an earlier
+// one fails. A failed count restore must not prevent the mode-reset report.
+func SendNativeRestoreReports(sender func([]byte) error, reports [][]byte) error {
+	if sender == nil {
+		return fmt.Errorf("native RGB report sender is unavailable")
+	}
+	var failures []string
+	for i, report := range reports {
+		if len(report) != 64 || report[0] != IT5711ReportID {
+			failures = append(failures, fmt.Sprintf("restore report %d is not a 64-byte IT5711 report", i+1))
+			continue
+		}
+		if err := sender(report); err != nil {
+			failures = append(failures, fmt.Sprintf("restore report %d: %v", i+1, err))
+		}
+	}
+	if len(failures) > 0 {
+		return fmt.Errorf("native RGB restore incomplete: %s", strings.Join(failures, "; "))
 	}
 	return nil
 }
