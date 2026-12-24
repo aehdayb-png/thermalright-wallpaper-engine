@@ -217,3 +217,64 @@ func TestParseRGBHex(t *testing.T) {
 		t.Fatal("expected invalid color error")
 	}
 }
+
+
+func TestNativeRGBSnapshotKeepsOriginalControllerCountBaselineImmutable(t *testing.T) {
+	original := [6]uint8{4, 3, 2, 1, 0, 4}
+	e := &Engine{st: Status{NativeRGBInfo: &rgb.NativeHardwareInfo{ARGBCountCodes: original}}}
+	snapshot := e.nativeRGBSnapshot()
+	if snapshot.info == nil {
+		t.Fatal("controller information is missing")
+	}
+	snapshot.info.ARGBCountCodes = [6]uint8{0, 0, 0, 0, 0, 0}
+	e.mu.Lock()
+	got := e.st.NativeRGBInfo.ARGBCountCodes
+	e.mu.Unlock()
+	if got != original {
+		t.Fatalf("snapshot mutation changed restore baseline: got %v want %v", got, original)
+	}
+}
+
+func TestRunNativeRGBWriteSafelyPropagatesPartialChangeFlag(t *testing.T) {
+	controller := rgb.NativeController{VID: rgb.GigabyteRGBVendorID, PID: rgb.GigabyteRGBProductID}
+	wantCodes := [6]uint8{1, 2, 3, 4, 0, 1}
+	sentinel := errors.New("color packet failed after mode switch")
+	codes, changed, err := runNativeRGBWriteSafelyWith(
+		func(rgb.NativeController, []rgb.NativeARGBFrame, [6]uint8) ([6]uint8, bool, error) {
+			return wantCodes, true, sentinel
+		},
+		controller, nil, [6]uint8{},
+	)
+	if !errors.Is(err, sentinel) || !changed || codes != wantCodes {
+		t.Fatalf("result codes=%v changed=%v err=%v", codes, changed, err)
+	}
+}
+
+func TestRunNativeRGBWriteSafelyMarksPanicsAsPotentialPartialWrites(t *testing.T) {
+	current := [6]uint8{1, 2, 3, 4, 0, 1}
+	codes, changed, err := runNativeRGBWriteSafelyWith(
+		func(rgb.NativeController, []rgb.NativeARGBFrame, [6]uint8) ([6]uint8, bool, error) {
+			panic("simulated panic during feature-report send")
+		},
+		rgb.NativeController{}, nil, current,
+	)
+	if err == nil || !strings.Contains(err.Error(), "simulated panic") {
+		t.Fatalf("unexpected panic conversion: %v", err)
+	}
+	if !changed || codes != current {
+		t.Fatalf("panic result codes=%v changed=%v, want current=%v true", codes, changed, current)
+	}
+}
+
+func TestRunNativeRGBWriteSafelyDoesNotMarkPreflightFailuresAsPartial(t *testing.T) {
+	sentinel := errors.New("invalid channel calibration")
+	codes, changed, err := runNativeRGBWriteSafelyWith(
+		func(rgb.NativeController, []rgb.NativeARGBFrame, [6]uint8) ([6]uint8, bool, error) {
+			return [6]uint8{9, 9, 9, 9, 9, 9}, false, sentinel
+		},
+		rgb.NativeController{}, nil, [6]uint8{1, 2, 3, 4, 0, 1},
+	)
+	if !errors.Is(err, sentinel) || changed || codes != [6]uint8{9, 9, 9, 9, 9, 9} {
+		t.Fatalf("preflight result codes=%v changed=%v err=%v", codes, changed, err)
+	}
+}
