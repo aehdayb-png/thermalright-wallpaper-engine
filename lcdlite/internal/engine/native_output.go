@@ -100,6 +100,16 @@ func (e *Engine) nativeRGBSnapshot() nativeRGBSnapshot {
 	return out
 }
 
+func (e *Engine) setNativeRGBCountCodes(codes [6]uint8) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.st.NativeRGBInfo != nil {
+		info := *e.st.NativeRGBInfo
+		info.ARGBCountCodes = codes
+		e.st.NativeRGBInfo = &info
+	}
+}
+
 func (e *Engine) setNativeRGBOutput(active bool, err error, updated time.Time) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -166,6 +176,7 @@ func (e *Engine) rgbHardwareLoop() {
 			e.setNativeRGBOutput(true, err, time.Time{})
 			return false
 		}
+		e.setNativeRGBCountCodes(originalCodes)
 		active = false
 		lastColor, lastSignature = "", ""
 		lastWrite = time.Time{}
@@ -281,6 +292,7 @@ func (e *Engine) rgbHardwareLoop() {
 
 		active = true
 		currentCodes = updatedCodes
+		e.setNativeRGBCountCodes(currentCodes)
 		lastColor = colorHex(color)
 		lastSignature = signature
 		lastWrite = time.Now()
