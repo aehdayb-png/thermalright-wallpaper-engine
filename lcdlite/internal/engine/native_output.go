@@ -303,13 +303,25 @@ func (e *Engine) rgbHardwareLoop() {
 
 		e.nativeScanMu.Lock()
 		updatedCodes, mayHaveChanged, writeErr := runNativeRGBWriteSafely(controller, frames, currentCodes, configure, beforeWrite)
+		if writeErr == nil {
+			active = true
+			currentCodes = updatedCodes
+			lastColor = colorHex(color)
+			lastSignature = signature
+			lastWrite = time.Now()
+			lastError = ""
+			// Publish active state before releasing the HID lock so a manual
+			// rescan cannot mistake an in-flight completed write for an idle device.
+			e.setNativeRGBOutput(true, nil, lastWrite)
+		} else if mayHaveChanged && !active {
+			// A failed call can still have changed LED counts or mode. Mark it
+			// active under the HID lock so a queued rescan cannot overwrite it.
+			active = true
+			e.setNativeRGBOutput(true, writeErr, time.Time{})
+		}
 		e.nativeScanMu.Unlock()
+
 		if writeErr != nil {
-			if mayHaveChanged && !active {
-				// The HID call may have changed LED counts or mode before
-				// returning an error. Treat it as active so restore is attempted.
-				active = true
-			}
 			if active && !restore(false) {
 				continue
 			}
@@ -321,14 +333,6 @@ func (e *Engine) rgbHardwareLoop() {
 			e.setNativeRGBOutput(false, writeErr, time.Time{})
 			continue
 		}
-
-		active = true
-		currentCodes = updatedCodes
-		lastColor = colorHex(color)
-		lastSignature = signature
-		lastWrite = time.Now()
-		lastError = ""
-		e.setNativeRGBOutput(true, nil, lastWrite)
 	}
 }
 
