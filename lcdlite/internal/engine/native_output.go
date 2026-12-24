@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"context"
 	"fmt"
 	"strconv"
 	"strings"
@@ -201,18 +200,21 @@ func (e *Engine) rgbHardwareLoop() {
 		snapshot := e.nativeRGBSnapshot()
 		if !snapshot.scanned || len(snapshot.devices) == 0 {
 			err := fmt.Errorf("scan the motherboard controller before enabling native sync")
+			if active && !restore() { continue }
 			e.setNativeRGBOutput(false, err, time.Time{})
 			continue
 		}
 		if snapshot.info == nil {
 			err := fmt.Errorf("controller information and calibration are not available; scan again")
+			if active && !restore() { continue }
 			e.setNativeRGBOutput(false, err, time.Time{})
 			continue
 		}
 
 		color, err := parseRGBHex(snapshot.color)
 		if err != nil {
-			e.setNativeRGBOutput(active, err, time.Time{})
+			if active && !restore() { continue }
+			e.setNativeRGBOutput(false, err, time.Time{})
 			continue
 		}
 		frames, err := nativeFramesFromConfig(settings, *snapshot.info, color)
@@ -256,8 +258,8 @@ func (e *Engine) rgbHardwareLoop() {
 		updatedCodes, writeErr := runNativeRGBWriteSafely(controller, frames, currentCodes)
 		e.nativeScanMu.Unlock()
 		if writeErr != nil {
-			if active {
-				_ = restore()
+			if active && !restore() {
+				continue
 			}
 			if writeErr.Error() != lastError {
 				Logf("native RGB output: %v", writeErr)
@@ -281,4 +283,3 @@ func colorHex(color [3]uint8) string {
 	return fmt.Sprintf("#%02x%02x%02x", color[0], color[1], color[2])
 }
 
-var _ = context.Canceled
