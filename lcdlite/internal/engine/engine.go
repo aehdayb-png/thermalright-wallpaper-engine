@@ -127,8 +127,8 @@ func (e *Engine) Start() {
 	e.mu.Lock()
 	e.st.Version = Version
 	e.st.Simulated = e.Simulate
-	// Native RGB discovery is paused until its Windows HID implementation is
-	// independently validated. It must never be on the LCD startup path.
+	// Native RGB discovery remains explicitly user-triggered; startup never
+	// opens the motherboard HID controller.
 	e.st.NativeRGBScanned = false
 	e.st.NativeRGBLastError = "Controller has not been scanned. Use the read-only scan button."
 	e.mu.Unlock()
