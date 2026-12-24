@@ -200,8 +200,14 @@ func (s *Server) setConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	err := s.E.Cfg.Update(func(c *config.Config) {
 		keepToken, keepPort, keepActive := c.Token, c.Port, c.Active
+		// Native restore metadata is engine-owned. A stale browser snapshot must
+		// never clear the crash-recovery marker or replace the original counts.
+		keepNativeRestorePending := c.RGB.NativeRestorePending
+		keepNativeOriginalCountCodes := c.RGB.NativeOriginalCountCodes
 		*c = incoming
 		c.Token, c.Port, c.Active = keepToken, keepPort, keepActive
+		c.RGB.NativeRestorePending = keepNativeRestorePending
+		c.RGB.NativeOriginalCountCodes = keepNativeOriginalCountCodes
 		switch c.FitMode {
 		case "fill", "fit", "stretch":
 		default:
