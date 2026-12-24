@@ -147,3 +147,72 @@ func TestGetRGBCopiesOnlyItsSelection(t *testing.T) {
 	got.Selected[0]="changed"
 	if store.GetRGB().Selected[0]!="ram"{t.Fatal("GetRGB returned mutable selection storage")}
 }
+
+
+func TestNativeRGBDefaultsAreDisabledAndUnselected(t *testing.T) {
+	cfg := Default()
+	if cfg.RGB.NativeEnabled {
+		t.Fatal("native hardware output must default to disabled")
+	}
+	if len(cfg.RGB.NativeHeaders) != 3 {
+		t.Fatalf("native header defaults=%d, want 3", len(cfg.RGB.NativeHeaders))
+	}
+	for _, h := range cfg.RGB.NativeHeaders {
+		if h.Enabled || h.LEDCount != 0 {
+			t.Fatalf("native header must default off with unknown LED count: %+v", h)
+		}
+	}
+}
+
+func TestNativeRGBLegacyConfigReceivesSafeHeaderDefaults(t *testing.T) {
+	store, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Update(func(c *Config) {
+		c.RGB = RGBSync{Enabled: true}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got := store.GetRGB()
+	if got.NativeEnabled {
+		t.Fatal("native output was enabled by legacy config merge")
+	}
+	if len(got.NativeHeaders) != 3 {
+		t.Fatalf("native header defaults=%d, want 3", len(got.NativeHeaders))
+	}
+}
+
+func TestGetRGBCopiesNativeHeaderSettings(t *testing.T) {
+	store, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Update(func(c *Config) {
+		c.RGB.NativeHeaders[0].LEDCount = 12
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got := store.GetRGB()
+	got.NativeHeaders[0].LEDCount = 99
+	if store.GetRGB().NativeHeaders[0].LEDCount != 12 {
+		t.Fatal("GetRGB returned the mutable native header slice")
+	}
+}
+
+func TestMergeSanitizesNativeHeaderSettings(t *testing.T) {
+	cfg := merge(Default(), Config{RGB: RGBSync{
+		NativeHeaders: []NativeRGBHeader{
+			{ID: "argb1", Enabled: true, LEDCount: 500},
+			{ID: "bad-header", Enabled: true, LEDCount: 12},
+			{ID: "argb1", Enabled: true, LEDCount: 24},
+			{ID: "argb2", Enabled: true, LEDCount: -2},
+		},
+	}})
+	if len(cfg.RGB.NativeHeaders) != 2 {
+		t.Fatalf("sanitized headers=%+v", cfg.RGB.NativeHeaders)
+	}
+	if cfg.RGB.NativeHeaders[0].LEDCount != 256 || cfg.RGB.NativeHeaders[1].LEDCount != 0 {
+		t.Fatalf("counts were not clamped: %+v", cfg.RGB.NativeHeaders)
+	}
+}
