@@ -166,6 +166,15 @@ func runNativeRGBRestoreSafely(controller rgb.NativeController, original [6]uint
 	return rgb.RestoreNativeARGB(controller, original)
 }
 
+// nativeOutputReady prevents any further LED writes while a previous
+// hardware restore is outstanding.
+func nativeOutputReady(restoreRequired bool, restore func() bool) bool {
+	if !restoreRequired {
+		return true
+	}
+	return restore != nil && restore()
+}
+
 func (e *Engine) rgbHardwareLoop() {
 	ticker := time.NewTicker(250 * time.Millisecond)
 	defer ticker.Stop()
@@ -176,6 +185,7 @@ func (e *Engine) rgbHardwareLoop() {
 	var lastColor, lastSignature, lastError string
 	var lastWrite time.Time
 	var lastRestoreAttempt time.Time
+	var restoreRequired bool
 
 	restore := func(force bool) bool {
 		if !active {
@@ -189,6 +199,10 @@ func (e *Engine) rgbHardwareLoop() {
 		err := runNativeRGBRestoreSafely(controller, originalCodes)
 		e.nativeScanMu.Unlock()
 		if err != nil {
+			restoreRequired = true
+			// Invalidate the prior color signature. No color-only packet may be
+			// sent until the built-in mode/count baseline has been restored.
+			lastColor, lastSignature = "", ""
 			if err.Error() != lastError {
 				Logf("native RGB restore: %v", err)
 			}
@@ -200,6 +214,7 @@ func (e *Engine) rgbHardwareLoop() {
 			Logf("native RGB restore completed but recovery marker could not be cleared: %v", err)
 		}
 		active = false
+		restoreRequired = false
 		lastColor, lastSignature = "", ""
 		lastWrite = time.Time{}
 		lastError = ""
@@ -218,6 +233,10 @@ func (e *Engine) rgbHardwareLoop() {
 		case <-e.ctx.Done():
 			return
 		case <-ticker.C:
+		}
+
+		if !nativeOutputReady(restoreRequired, func() bool { return restore(false) }) {
+			continue
 		}
 
 		settings := e.Cfg.GetRGB()
