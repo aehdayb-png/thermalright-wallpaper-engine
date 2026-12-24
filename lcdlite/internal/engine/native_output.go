@@ -123,6 +123,15 @@ func nativeFramesSignature(frames []rgb.NativeARGBFrame) string {
 }
 
 func runNativeRGBWriteSafely(controller rgb.NativeController, frames []rgb.NativeARGBFrame, current [6]uint8) (codes [6]uint8, mayHaveChanged bool, err error) {
+	return runNativeRGBWriteSafelyWith(rgb.WriteNativeARGBColor, controller, frames, current)
+}
+
+func runNativeRGBWriteSafelyWith(
+	write func(rgb.NativeController, []rgb.NativeARGBFrame, [6]uint8) ([6]uint8, bool, error),
+	controller rgb.NativeController,
+	frames []rgb.NativeARGBFrame,
+	current [6]uint8,
+) (codes [6]uint8, mayHaveChanged bool, err error) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			codes = current
@@ -130,7 +139,7 @@ func runNativeRGBWriteSafely(controller rgb.NativeController, frames []rgb.Nativ
 			err = fmt.Errorf("native RGB output panic: %v", recovered)
 		}
 	}()
-	return rgb.WriteNativeARGBColor(controller, frames, current)
+	return write(controller, frames, current)
 }
 
 func runNativeRGBRestoreSafely(controller rgb.NativeController, original [6]uint8) (err error) {
