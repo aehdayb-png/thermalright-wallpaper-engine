@@ -72,9 +72,9 @@ function setup(){
     scanButton.disabled=true;
     scanButton.textContent='Reading controller…';
     try{
-      await api('/api/rgb/scan',{});
+      const scanResult=await api('/api/rgb/scan',{});
       await refresh();
-      toast('Controller information read');
+      toast(scanResult.status?.nativeRGBRecovered?'Recovered previous lighting session':'Controller information read');
     }catch(e){
       try{await refresh()}catch(_){}
       toast(e.message);
@@ -179,6 +179,9 @@ function renderRGB(){
     $('#nativeMotherboardDetail').textContent=product+' · FW '+(info.firmwareVersion||'unknown')+' · chip 0x'+chip+' · ARGB order '+(orders||'unknown')+' · header codes '+(counts||'unknown')+' · calibration '+(info.calibrationAvailable?'read':'unavailable');
   }else{
     $('#nativeMotherboardDetail').textContent=found?devices.map(d=>(d.name||'Gigabyte HID controller')+' · VID:PID '+Number(d.vid).toString(16).padStart(4,'0').toUpperCase()+':'+Number(d.pid).toString(16).padStart(4,'0').toUpperCase()+' · usage '+Number(d.usagePage).toString(16).toUpperCase()+':'+Number(d.usage).toString(16).toUpperCase()+' · feature report '+d.featureReportBytes+' bytes').join(' | '):'No supported Gigabyte IT5711 lighting interface detected.';
+  }
+  if(st.nativeRGBRecovered){
+    $('#nativeLightingDetail').textContent='Recovered the previous interrupted sync and restored built-in lighting. '+$('#nativeLightingDetail').textContent;
   }
   $('#nativeMotherboardPill').textContent=found?(info?'Info read':'Detected'):'Not detected';
   card.className='rotation-card '+(found?'rgb-status-live':'rgb-status-off');
