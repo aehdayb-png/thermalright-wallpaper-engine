@@ -122,3 +122,40 @@ func TestPrepareNativeARGBReportsRejectsDuplicateAndNoHeaders(t *testing.T) {
 		t.Fatal("expected duplicate-header error")
 	}
 }
+
+
+func TestSendNativeRestoreReportsAttemptsModeResetAfterCountFailure(t *testing.T) {
+	reports, err := PrepareNativeARGBRestoreReports([6]uint8{1, 2, 3, 4, 0, 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sentinel := errors.New("count restore failed")
+	var sent []byte
+	err = SendNativeRestoreReports(func(report []byte) error {
+		sent = append(sent, report[1])
+		if report[1] == 0x34 {
+			return sentinel
+		}
+		return nil
+	}, reports)
+	if err == nil {
+		t.Fatal("expected incomplete restore error")
+	}
+	if len(sent) != 2 || sent[0] != 0x34 || sent[1] != 0x32 {
+		t.Fatalf("restore did not attempt both reports: % X", sent)
+	}
+}
+
+func TestSendNativeRestoreReportsContinuesAfterInvalidReport(t *testing.T) {
+	var sent int
+	err := SendNativeRestoreReports(func([]byte) error {
+		sent++
+		return nil
+	}, [][]byte{{0xCC}, make([]byte, 64)})
+	if err == nil {
+		t.Fatal("expected invalid report error")
+	}
+	if sent != 1 {
+		t.Fatalf("sender called %d times, want valid report attempted once", sent)
+	}
+}
