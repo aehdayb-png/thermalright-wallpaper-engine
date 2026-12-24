@@ -5,6 +5,7 @@ package rgb
 import (
 	"fmt"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -301,10 +302,14 @@ func WriteNativeARGBColor(controller NativeController, frames []NativeARGBFrame,
 			if modeAttempted {
 				rollback, buildErr := PrepareNativeARGBRestoreReports(currentCodes)
 				if buildErr == nil {
-					_ = SendNativeFeatureReports(sender, rollback)
+					_ = sendNativeOutputReports(sender, rollback)
 				}
 			}
 			return currentCodes, fmt.Errorf("send native RGB report %d: %w", i+1, sendErr)
+		}
+		if report[1] == 0x32 {
+			// Give the controller time to switch between built-in and direct mode.
+			time.Sleep(50 * time.Millisecond)
 		}
 	}
 	return updatedCodes, nil
@@ -336,7 +341,22 @@ func RestoreNativeARGB(controller NativeController, originalCodes [6]uint8) erro
 		}
 		return nil
 	}
-	return SendNativeFeatureReports(sender, reports)
+	return sendNativeOutputReports(sender, reports)
+}
+
+func sendNativeOutputReports(sender func([]byte) error, reports [][]byte) error {
+	for i, report := range reports {
+		if len(report) != 64 || report[0] != IT5711ReportID {
+			return fmt.Errorf("native RGB report %d is not a 64-byte IT5711 report", i)
+		}
+		if err := sender(report); err != nil {
+			return fmt.Errorf("send native RGB report %d: %w", i+1, err)
+		}
+		if report[1] == 0x32 {
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
+	return nil
 }
 
 func openNativeOutputHandle(controller NativeController) (uintptr, error) {
