@@ -29,7 +29,33 @@ function setup(){
     bindCheck('forceRes',()=>c().forceRes,v=>c().forceRes=v),
     bindCheck('rgbAnalyzeOn',()=>c().rgb.enabled,v=>c().rgb.enabled=v),
     bindRange('rgbUpdateMs',()=>c().rgb.updateMs,v=>c().rgb.updateMs=v),
+    bindCheck('nativeRGBSyncOn',()=>c().rgb.nativeEnabled,v=>c().rgb.nativeEnabled=v),
   ];
+  const nativeHeader=id=>{
+    if(!Array.isArray(c().rgb.nativeHeaders))c().rgb.nativeHeaders=[];
+    let h=c().rgb.nativeHeaders.find(x=>x.id===id);
+    if(!h){h={id,enabled:false,ledCount:0};c().rgb.nativeHeaders.push(h)}
+    return h;
+  };
+  for(const [key,onId,countId] of [
+    ['argb1','nativeARGB1On','nativeARGB1Count'],
+    ['argb2','nativeARGB2On','nativeARGB2Count'],
+    ['argb3','nativeARGB3On','nativeARGB3Count']
+  ]){
+    const on=$('#'+onId), count=$('#'+countId);
+    on.addEventListener('change',()=>{nativeHeader(key).enabled=on.checked;save()});
+    count.addEventListener('change',()=>{
+      const value=Number.parseInt(count.value,10);
+      nativeHeader(key).ledCount=Number.isFinite(value)?Math.max(0,Math.min(256,value)):0;
+      count.value=nativeHeader(key).ledCount;
+      save();
+    });
+    painters.push(()=>{
+      const h=nativeHeader(key);
+      on.checked=!!h.enabled;
+      count.value=Number.isFinite(+h.ledCount)?h.ledCount:0;
+    });
+  }
   for(const [id,key] of [['nStart','start'],['nEnd','end']]){
     const el=$('#'+id);el.addEventListener('change',()=>{c().night[key]=el.value;save()});
     painters.push(()=>el.value=c().night[key]);
@@ -113,6 +139,12 @@ function renderHeader(){
 // HID path is independently validated; this must never block LCD features.
 function renderRGB(){
   const st=S.status||{};
+  const outputCard=$('#nativeOutputCard');
+  const outputActive=!!st.nativeRGBActive;
+  $('#nativeOutputPill').textContent=outputActive?'Syncing':'Standby';
+  $('#nativeOutputDetail').textContent=st.nativeRGBOutputError||(outputActive?'Sending the wallpaper color to the selected motherboard ARGB headers.':'Native hardware output is off; preview analysis cannot change LEDs.');
+  $('#nativeOutputUpdated').textContent=st.nativeRGBLastUpdate?'Last hardware update: '+new Date(st.nativeRGBLastUpdate).toLocaleTimeString():'No hardware color has been sent.';
+  outputCard.className='rotation-card '+(outputActive?'rgb-status-live':'rgb-status-off');
   const sampleCard=$('#rgbColorCard');
   const sampled=String(st.rgbColor||'');
   const validColor=/^#[0-9a-f]{6}$/i.test(sampled);
