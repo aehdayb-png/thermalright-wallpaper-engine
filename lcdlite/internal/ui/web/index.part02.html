@@ -46,7 +46,7 @@
         </div>
         <div class="chk"><input type="checkbox" id="rgbAnalyzeOn"><label for="rgbAnalyzeOn">Analyze current wallpaper color</label></div>
         <div class="row"><label>Sample every</label><input type="range" id="rgbUpdateMs" min="500" max="5000" step="100"><output></output></div>
-        <p class="note">This first stage analyzes the live wallpaper and smooths color changes. It is preview-only: no motherboard, RAM, fan, HID, SMBus, or USB lighting writes are performed. LCD playback is independent.</p>
+        <p class="note">Wallpaper color analysis is preview-only until the separate native hardware sync switch is enabled. LCD playback and preview remain independent. RAM/SMBus writes are not used.</p>
         <div class="rotation-card rgb-status-off" id="lightingStatusCard">
           <div class="rotation-top"><span class="rotation-dot"></span><strong id="nativeLightingTitle" class="rotation-title">Controller not scanned</strong><span id="nativeLightingPill" class="pill">Not checked</span></div>
           <p id="nativeLightingDetail" class="rotation-detail">No scan runs at startup. Click below to read the controller identity, firmware, and ARGB calibration. No lighting colors or effects are changed.</p>
