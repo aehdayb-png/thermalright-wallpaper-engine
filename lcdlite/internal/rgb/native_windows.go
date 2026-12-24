@@ -268,7 +268,7 @@ func nativeProbeCallError(operation string, callErr error) error {
 // WriteNativeARGBColor writes only the validated IT5711 count (0x34), direct
 // header mode (0x32), and ARGB data reports prepared by the pure codec. It
 // never resets the controller, saves settings to flash, or writes RAM.
-func WriteNativeARGBColor(controller NativeController, frames []NativeARGBFrame, currentCodes [6]uint8) ([6]uint8, bool, error) {
+func WriteNativeARGBColor(controller NativeController, frames []NativeARGBFrame, currentCodes [6]uint8, beforeWrite func() error) ([6]uint8, bool, error) {
 	reports, updatedCodes, err := PrepareNativeARGBReports(frames, currentCodes)
 	if err != nil {
 		return currentCodes, false, err
@@ -278,6 +278,14 @@ func WriteNativeARGBColor(controller NativeController, frames []NativeARGBFrame,
 		return currentCodes, false, err
 	}
 	defer pNativeCloseHandle.Call(handle)
+
+	// Persist the original controller state after all validation/open checks,
+	// immediately before the first command can change hardware.
+	if beforeWrite != nil {
+		if err := beforeWrite(); err != nil {
+			return currentCodes, false, fmt.Errorf("persist native RGB restore baseline: %w", err)
+		}
+	}
 
 	sender := func(report []byte) error {
 		ok, _, callErr := pNativeSetFeature.Call(
