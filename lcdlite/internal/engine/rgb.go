@@ -13,7 +13,26 @@ import (
 func (e *Engine) ScanNativeRGB() error {
 	e.nativeScanMu.Lock()
 	defer e.nativeScanMu.Unlock()
-	return scanNativeRGBWith(e, rgb.DiscoverNative, rgb.ProbeNative)
+
+	e.mu.Lock()
+	active := e.st.NativeRGBActive
+	e.mu.Unlock()
+	if active {
+		return fmt.Errorf("turn off native sync before scanning the controller again")
+	}
+	if err := scanNativeRGBWith(e, rgb.DiscoverNative, rgb.ProbeNative); err != nil {
+		return err
+	}
+
+	settings := e.Cfg.GetRGB()
+	if !settings.NativeRestorePending {
+		return nil
+	}
+	snapshot := e.nativeRGBSnapshot()
+	if !snapshot.scanned || len(snapshot.devices) == 0 || snapshot.info == nil {
+		return fmt.Errorf("a previous native RGB session needs recovery, but the controller information is unavailable")
+	}
+	return recoverNativeRGBWith(e, snapshot.devices[0], settings.NativeOriginalCountCodes, runNativeRGBRestoreSafely)
 }
 
 // scanNativeRGBWith is split out so tests can inject a scanner without hardware.
@@ -28,7 +47,7 @@ func scanNativeRGBWith(e *Engine, discover func() ([]rgb.NativeController, error
 		return nil
 	}
 
-	info, probeErr := probe(devices[0])
+	info, probeErr := probeNativeSafely(probe, devices[0])
 	e.mu.Lock()
 	if probeErr != nil {
 		e.st.NativeRGBLastError = "Controller detected, but its information report could not be read: " + probeErr.Error()
@@ -44,10 +63,53 @@ func scanNativeRGBWith(e *Engine, discover func() ([]rgb.NativeController, error
 	return probeErr
 }
 
+func probeNativeSafely(probe func(rgb.NativeController) (rgb.NativeHardwareInfo, error), controller rgb.NativeController) (info rgb.NativeHardwareInfo, err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			info = rgb.NativeHardwareInfo{}
+			err = fmt.Errorf("native RGB information probe panic: %v\\n%s", recovered, debug.Stack())
+		}
+	}()
+	return probe(controller)
+}
+
+// recoverNativeRGBWith is shared with tests so interrupted-session recovery
+// can be validated without opening a physical HID device.
+func recoverNativeRGBWith(
+	e *Engine,
+	controller rgb.NativeController,
+	originalCodes [6]uint8,
+	restore func(rgb.NativeController, [6]uint8) error,
+) error {
+	if err := restore(controller, originalCodes); err != nil {
+		e.mu.Lock()
+		e.st.NativeRGBLastError = "Previous native RGB session recovery failed: " + err.Error()
+		e.mu.Unlock()
+		return err
+	}
+	if err := e.clearNativeRGBRestorePending(); err != nil {
+		e.mu.Lock()
+		e.st.NativeRGBLastError = "Lighting was restored, but the recovery marker could not be cleared: " + err.Error()
+		e.mu.Unlock()
+		return err
+	}
+	e.mu.Lock()
+	if e.st.NativeRGBInfo != nil {
+		info := *e.st.NativeRGBInfo
+		info.ARGBCountCodes = originalCodes
+		e.st.NativeRGBInfo = &info
+	}
+	e.st.NativeRGBRecovered = true
+	e.st.NativeRGBLastError = ""
+	e.mu.Unlock()
+	return nil
+}
+
 func setNativeRGBState(e *Engine, devices []rgb.NativeController, err error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.st.NativeRGBScanned = true
+	e.st.NativeRGBRecovered = false
 	e.st.NativeRGBDevices = devices
 	e.st.NativeRGBInfo = nil
 	e.st.NativeRGBLastError = ""

@@ -66,6 +66,7 @@ type Status struct {
 	NativeRGBDevices []rgb.NativeController `json:"nativeRGBDevices"`
 	NativeRGBInfo *rgb.NativeHardwareInfo `json:"nativeRGBInfo,omitempty"`
 	NativeRGBActive bool `json:"nativeRGBActive"`
+	NativeRGBRecovered bool `json:"nativeRGBRecovered"`
 	NativeRGBOutputError string `json:"nativeRGBOutputError"`
 	NativeRGBLastUpdate string `json:"nativeRGBLastUpdate"`
 }

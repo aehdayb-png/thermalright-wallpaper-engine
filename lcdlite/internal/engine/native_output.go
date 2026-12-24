@@ -100,14 +100,17 @@ func (e *Engine) nativeRGBSnapshot() nativeRGBSnapshot {
 	return out
 }
 
-func (e *Engine) setNativeRGBCountCodes(codes [6]uint8) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if e.st.NativeRGBInfo != nil {
-		info := *e.st.NativeRGBInfo
-		info.ARGBCountCodes = codes
-		e.st.NativeRGBInfo = &info
-	}
+func (e *Engine) persistNativeRGBRestoreBaseline(codes [6]uint8) error {
+	return e.Cfg.Update(func(c *config.Config) {
+		c.RGB.NativeOriginalCountCodes = codes
+		c.RGB.NativeRestorePending = true
+	})
+}
+
+func (e *Engine) clearNativeRGBRestorePending() error {
+	return e.Cfg.Update(func(c *config.Config) {
+		c.RGB.NativeRestorePending = false
+	})
 }
 
 func (e *Engine) setNativeRGBOutput(active bool, err error, updated time.Time) {
@@ -132,14 +135,26 @@ func nativeFramesSignature(frames []rgb.NativeARGBFrame) string {
 	return b.String()
 }
 
-func runNativeRGBWriteSafely(controller rgb.NativeController, frames []rgb.NativeARGBFrame, current [6]uint8) (codes [6]uint8, err error) {
+func runNativeRGBWriteSafely(controller rgb.NativeController, frames []rgb.NativeARGBFrame, current [6]uint8, configure bool, beforeWrite func() error) (codes [6]uint8, mayHaveChanged bool, err error) {
+	return runNativeRGBWriteSafelyWith(rgb.WriteNativeARGBColor, controller, frames, current, configure, beforeWrite)
+}
+
+func runNativeRGBWriteSafelyWith(
+	write func(rgb.NativeController, []rgb.NativeARGBFrame, [6]uint8, bool, func() error) ([6]uint8, bool, error),
+	controller rgb.NativeController,
+	frames []rgb.NativeARGBFrame,
+	current [6]uint8,
+	configure bool,
+	beforeWrite func() error,
+) (codes [6]uint8, mayHaveChanged bool, err error) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			codes = current
+			mayHaveChanged = true // a panic can occur after a partial HID write
 			err = fmt.Errorf("native RGB output panic: %v", recovered)
 		}
 	}()
-	return rgb.WriteNativeARGBColor(controller, frames, current)
+	return write(controller, frames, current, configure, beforeWrite)
 }
 
 func runNativeRGBRestoreSafely(controller rgb.NativeController, original [6]uint8) (err error) {
@@ -160,11 +175,16 @@ func (e *Engine) rgbHardwareLoop() {
 	var originalCodes, currentCodes [6]uint8
 	var lastColor, lastSignature, lastError string
 	var lastWrite time.Time
+	var lastRestoreAttempt time.Time
 
-	restore := func() bool {
+	restore := func(force bool) bool {
 		if !active {
 			return true
 		}
+		if !force && !lastRestoreAttempt.IsZero() && time.Since(lastRestoreAttempt) < time.Second {
+			return false
+		}
+		lastRestoreAttempt = time.Now()
 		e.nativeScanMu.Lock()
 		err := runNativeRGBRestoreSafely(controller, originalCodes)
 		e.nativeScanMu.Unlock()
@@ -176,7 +196,9 @@ func (e *Engine) rgbHardwareLoop() {
 			e.setNativeRGBOutput(true, err, time.Time{})
 			return false
 		}
-		e.setNativeRGBCountCodes(originalCodes)
+		if err := e.clearNativeRGBRestorePending(); err != nil {
+			Logf("native RGB restore completed but recovery marker could not be cleared: %v", err)
+		}
 		active = false
 		lastColor, lastSignature = "", ""
 		lastWrite = time.Time{}
@@ -186,7 +208,7 @@ func (e *Engine) rgbHardwareLoop() {
 	}
 
 	defer func() {
-		if !restore() {
+		if !restore(true) {
 			e.setNativeRGBOutput(false, fmt.Errorf("native RGB output could not be restored during shutdown"), time.Time{})
 		}
 	}()
@@ -200,7 +222,7 @@ func (e *Engine) rgbHardwareLoop() {
 
 		settings := e.Cfg.GetRGB()
 		if e.Simulate {
-			if active && !restore() { continue }
+			if active && !restore(false) { continue }
 			if settings.NativeEnabled {
 				e.setNativeRGBOutput(false, fmt.Errorf("native hardware output is disabled in simulation mode"), time.Time{})
 			} else {
@@ -210,7 +232,7 @@ func (e *Engine) rgbHardwareLoop() {
 		}
 		if !settings.NativeEnabled {
 			if active {
-				restore()
+				restore(false)
 			} else {
 				e.setNativeRGBOutput(false, nil, time.Time{})
 			}
@@ -220,27 +242,27 @@ func (e *Engine) rgbHardwareLoop() {
 		snapshot := e.nativeRGBSnapshot()
 		if !snapshot.scanned || len(snapshot.devices) == 0 {
 			err := fmt.Errorf("scan the motherboard controller before enabling native sync")
-			if active && !restore() { continue }
+			if active && !restore(false) { continue }
 			e.setNativeRGBOutput(false, err, time.Time{})
 			continue
 		}
 		if snapshot.info == nil {
 			err := fmt.Errorf("controller information and calibration are not available; scan again")
-			if active && !restore() { continue }
+			if active && !restore(false) { continue }
 			e.setNativeRGBOutput(false, err, time.Time{})
 			continue
 		}
 
 		color, err := parseRGBHex(snapshot.color)
 		if err != nil {
-			if active && !restore() { continue }
+			if active && !restore(false) { continue }
 			e.setNativeRGBOutput(false, err, time.Time{})
 			continue
 		}
 		frames, err := nativeFramesFromConfig(settings, *snapshot.info, color)
 		if err != nil {
 			if active {
-				if !restore() {
+				if !restore(false) {
 					continue
 				}
 			}
@@ -252,7 +274,7 @@ func (e *Engine) rgbHardwareLoop() {
 		if active && signature != lastSignature {
 			// Return to the known built-in state before changing which header
 			// masks/counts are owned by this app.
-			if !restore() {
+			if !restore(false) {
 				continue
 			}
 		}
@@ -268,17 +290,39 @@ func (e *Engine) rgbHardwareLoop() {
 			continue
 		}
 
-		if !active {
+		configure := !active
+		var beforeWrite func() error
+		if configure {
 			controller = snapshot.devices[0]
 			originalCodes = snapshot.info.ARGBCountCodes
 			currentCodes = originalCodes
+			beforeWrite = func() error {
+				return e.persistNativeRGBRestoreBaseline(originalCodes)
+			}
 		}
 
 		e.nativeScanMu.Lock()
-		updatedCodes, writeErr := runNativeRGBWriteSafely(controller, frames, currentCodes)
+		updatedCodes, mayHaveChanged, writeErr := runNativeRGBWriteSafely(controller, frames, currentCodes, configure, beforeWrite)
+		if writeErr == nil {
+			active = true
+			currentCodes = updatedCodes
+			lastColor = colorHex(color)
+			lastSignature = signature
+			lastWrite = time.Now()
+			lastError = ""
+			// Publish active state before releasing the HID lock so a manual
+			// rescan cannot mistake an in-flight completed write for an idle device.
+			e.setNativeRGBOutput(true, nil, lastWrite)
+		} else if mayHaveChanged && !active {
+			// A failed call can still have changed LED counts or mode. Mark it
+			// active under the HID lock so a queued rescan cannot overwrite it.
+			active = true
+			e.setNativeRGBOutput(true, writeErr, time.Time{})
+		}
 		e.nativeScanMu.Unlock()
+
 		if writeErr != nil {
-			if active && !restore() {
+			if active && !restore(false) {
 				continue
 			}
 			if writeErr.Error() != lastError {
@@ -289,15 +333,6 @@ func (e *Engine) rgbHardwareLoop() {
 			e.setNativeRGBOutput(false, writeErr, time.Time{})
 			continue
 		}
-
-		active = true
-		currentCodes = updatedCodes
-		e.setNativeRGBCountCodes(currentCodes)
-		lastColor = colorHex(color)
-		lastSignature = signature
-		lastWrite = time.Now()
-		lastError = ""
-		e.setNativeRGBOutput(true, nil, lastWrite)
 	}
 }
 

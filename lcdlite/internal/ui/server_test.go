@@ -128,3 +128,37 @@ func TestSetConfigTruncatesWidgetTextOnRuneBoundary(t *testing.T) {
 		t.Fatalf("widget text invalid or wrong length: valid=%v runes=%d", utf8.ValidString(got), len([]rune(got)))
 	}
 }
+
+
+func TestSetConfigPreservesEngineOwnedNativeRestoreMetadata(t *testing.T) {
+	s, cfg, _ := testServer(t)
+	original := [6]uint8{4, 3, 2, 1, 0, 4}
+	if err := cfg.Update(func(c *config.Config) {
+		c.RGB.NativeRestorePending = true
+		c.RGB.NativeOriginalCountCodes = original
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Simulate a browser that loaded its config before the engine saved the
+	// recovery marker, then submits an otherwise valid settings change.
+	incoming := cfg.Get()
+	incoming.RGB.NativeRestorePending = false
+	incoming.RGB.NativeOriginalCountCodes = [6]uint8{0, 0, 0, 0, 0, 0}
+	incoming.Brightness = 37
+	body, err := json.Marshal(incoming)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := serveAuthed(s, http.MethodPost, "/api/config", body)
+	if w.Code != http.StatusOK {
+		t.Fatalf("config response %d: %s", w.Code, w.Body)
+	}
+	got := cfg.Get().RGB
+	if !got.NativeRestorePending || got.NativeOriginalCountCodes != original {
+		t.Fatalf("stale browser save changed recovery metadata: pending=%v codes=%v", got.NativeRestorePending, got.NativeOriginalCountCodes)
+	}
+	if cfg.Get().Brightness != 37 {
+		t.Fatal("ordinary settings update was not applied")
+	}
+}

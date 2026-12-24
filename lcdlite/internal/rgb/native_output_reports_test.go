@@ -122,3 +122,76 @@ func TestPrepareNativeARGBReportsRejectsDuplicateAndNoHeaders(t *testing.T) {
 		t.Fatal("expected duplicate-header error")
 	}
 }
+
+
+func TestSendNativeRestoreReportsAttemptsModeResetAfterCountFailure(t *testing.T) {
+	reports, err := PrepareNativeARGBRestoreReports([6]uint8{1, 2, 3, 4, 0, 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sentinel := errors.New("count restore failed")
+	var sent []byte
+	err = SendNativeRestoreReports(func(report []byte) error {
+		sent = append(sent, report[1])
+		if report[1] == 0x34 {
+			return sentinel
+		}
+		return nil
+	}, reports)
+	if err == nil {
+		t.Fatal("expected incomplete restore error")
+	}
+	if len(sent) != 2 || sent[0] != 0x34 || sent[1] != 0x32 {
+		t.Fatalf("restore did not attempt both reports: % X", sent)
+	}
+}
+
+func TestSendNativeRestoreReportsContinuesAfterInvalidReport(t *testing.T) {
+	var sent int
+	valid := make([]byte, 64)
+	valid[0] = IT5711ReportID
+	err := SendNativeRestoreReports(func([]byte) error {
+		sent++
+		return nil
+	}, [][]byte{{0xCC}, valid})
+	if err == nil {
+		t.Fatal("expected invalid report error")
+	}
+	if sent != 1 {
+		t.Fatalf("sender called %d times, want valid report attempted once", sent)
+	}
+}
+
+
+func TestPrepareNativeARGBColorReportsOmitsModeAndCountCommands(t *testing.T) {
+	frames := []NativeARGBFrame{
+		{Header: IT5711ARGBHeader1, LEDCount: 20, Color: [3]uint8{1, 2, 3}, ColorOrder: "RGB"},
+		{Header: IT5711ARGBHeader3, LEDCount: 45, Color: [3]uint8{4, 5, 6}, ColorOrder: "GRB"},
+	}
+	reports, err := PrepareNativeARGBColorReports(frames)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(reports) != 5 {
+		t.Fatalf("color report count=%d, want 2 + 3 chunks", len(reports))
+	}
+	for _, report := range reports {
+		if len(report) != 64 || report[0] != IT5711ReportID {
+			t.Fatalf("invalid color report: %v", report)
+		}
+		if report[1] == 0x32 || report[1] == 0x34 {
+			t.Fatalf("regular color update unexpectedly contains mode/count command 0x%02X", report[1])
+		}
+	}
+	if reports[0][1] != IT5711ARGBHeader1 || reports[1][1] != IT5711ARGBHeader1 ||
+		reports[2][1] != IT5711ARGBHeader3 || reports[4][1] != IT5711ARGBHeader3 {
+		t.Fatalf("color reports were not grouped by selected headers")
+	}
+}
+
+func TestPrepareNativeARGBColorReportsRejectsDuplicateHeaders(t *testing.T) {
+	frame := NativeARGBFrame{Header: IT5711ARGBHeader1, LEDCount: 1, ColorOrder: "RGB"}
+	if _, err := PrepareNativeARGBColorReports([]NativeARGBFrame{frame, frame}); err == nil {
+		t.Fatal("expected duplicate header error")
+	}
+}

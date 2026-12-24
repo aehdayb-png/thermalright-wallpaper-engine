@@ -216,3 +216,39 @@ func TestMergeSanitizesNativeHeaderSettings(t *testing.T) {
 		t.Fatalf("counts were not clamped: %+v", cfg.RGB.NativeHeaders)
 	}
 }
+
+
+func TestNativeRGBRestoreBaselinePersistsAcrossRestart(t *testing.T) {
+	dir := t.TempDir()
+	store, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := [6]uint8{4, 3, 2, 1, 0, 4}
+	if err := store.Update(func(c *Config) {
+		c.RGB.NativeRestorePending = true
+		c.RGB.NativeOriginalCountCodes = want
+	}); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := reopened.GetRGB()
+	if !got.NativeRestorePending || got.NativeOriginalCountCodes != want {
+		t.Fatalf("restore baseline did not survive restart: pending=%v codes=%v", got.NativeRestorePending, got.NativeOriginalCountCodes)
+	}
+	if err := reopened.Update(func(c *Config) {
+		c.RGB.NativeRestorePending = false
+	}); err != nil {
+		t.Fatal(err)
+	}
+	again, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.GetRGB().NativeRestorePending {
+		t.Fatal("restore-pending marker was not cleared")
+	}
+}

@@ -268,16 +268,39 @@ func nativeProbeCallError(operation string, callErr error) error {
 // WriteNativeARGBColor writes only the validated IT5711 count (0x34), direct
 // header mode (0x32), and ARGB data reports prepared by the pure codec. It
 // never resets the controller, saves settings to flash, or writes RAM.
-func WriteNativeARGBColor(controller NativeController, frames []NativeARGBFrame, currentCodes [6]uint8) ([6]uint8, error) {
-	reports, updatedCodes, err := PrepareNativeARGBReports(frames, currentCodes)
+func WriteNativeARGBColor(
+	controller NativeController,
+	frames []NativeARGBFrame,
+	currentCodes [6]uint8,
+	configure bool,
+	beforeWrite func() error,
+) ([6]uint8, bool, error) {
+	var (
+		reports      [][]byte
+		updatedCodes = currentCodes
+		err          error
+	)
+	if configure {
+		reports, updatedCodes, err = PrepareNativeARGBReports(frames, currentCodes)
+	} else {
+		reports, err = PrepareNativeARGBColorReports(frames)
+	}
 	if err != nil {
-		return currentCodes, err
+		return currentCodes, false, err
 	}
 	handle, err := openNativeOutputHandle(controller)
 	if err != nil {
-		return currentCodes, err
+		return currentCodes, false, err
 	}
 	defer pNativeCloseHandle.Call(handle)
+
+	// Save the original controller state only for a new direct-mode session.
+	// This runs after validation/open, immediately before the first HID report.
+	if configure && beforeWrite != nil {
+		if err := beforeWrite(); err != nil {
+			return currentCodes, false, fmt.Errorf("persist native RGB restore baseline: %w", err)
+		}
+	}
 
 	sender := func(report []byte) error {
 		ok, _, callErr := pNativeSetFeature.Call(
@@ -290,29 +313,24 @@ func WriteNativeARGBColor(controller NativeController, frames []NativeARGBFrame,
 		}
 		return nil
 	}
-	modeAttempted := false
+
+	mayHaveChanged := false
 	for i, report := range reports {
-		if report[1] == 0x32 {
-			modeAttempted = true
+		// A direct-mode command or a color report may have reached the
+		// controller even when Windows reports a failed feature write.
+		if report[1] == 0x32 || (!configure && i == 0) {
+			mayHaveChanged = true
 		}
 		if sendErr := sender(report); sendErr != nil {
-			// A failed count-only request must not change the user's existing
-			// effect mode. Roll back only once the mode request may have reached
-			// the controller or a color packet was attempted.
-			if modeAttempted {
-				rollback, buildErr := PrepareNativeARGBRestoreReports(currentCodes)
-				if buildErr == nil {
-					_ = sendNativeOutputReports(sender, rollback)
-				}
-			}
-			return currentCodes, fmt.Errorf("send native RGB report %d: %w", i+1, sendErr)
+			return currentCodes, mayHaveChanged, fmt.Errorf("send native RGB report %d: %w", i+1, sendErr)
 		}
+		mayHaveChanged = true // successful LED-count/color reports changed state
 		if report[1] == 0x32 {
 			// Give the controller time to switch between built-in and direct mode.
 			time.Sleep(50 * time.Millisecond)
 		}
 	}
-	return updatedCodes, nil
+	return updatedCodes, mayHaveChanged, nil
 }
 
 // RestoreNativeARGB restores the count codes captured by the information
@@ -341,7 +359,13 @@ func RestoreNativeARGB(controller NativeController, originalCodes [6]uint8) erro
 		}
 		return nil
 	}
-	return sendNativeOutputReports(sender, reports)
+	return SendNativeRestoreReports(func(report []byte) error {
+		err := sender(report)
+		if err == nil && report[1] == 0x32 {
+			time.Sleep(50 * time.Millisecond)
+		}
+		return err
+	}, reports)
 }
 
 func sendNativeOutputReports(sender func([]byte) error, reports [][]byte) error {

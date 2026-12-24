@@ -217,3 +217,226 @@ func TestParseRGBHex(t *testing.T) {
 		t.Fatal("expected invalid color error")
 	}
 }
+
+
+func TestNativeRGBSnapshotKeepsOriginalControllerCountBaselineImmutable(t *testing.T) {
+	original := [6]uint8{4, 3, 2, 1, 0, 4}
+	e := &Engine{st: Status{NativeRGBInfo: &rgb.NativeHardwareInfo{ARGBCountCodes: original}}}
+	snapshot := e.nativeRGBSnapshot()
+	if snapshot.info == nil {
+		t.Fatal("controller information is missing")
+	}
+	snapshot.info.ARGBCountCodes = [6]uint8{0, 0, 0, 0, 0, 0}
+	e.mu.Lock()
+	got := e.st.NativeRGBInfo.ARGBCountCodes
+	e.mu.Unlock()
+	if got != original {
+		t.Fatalf("snapshot mutation changed restore baseline: got %v want %v", got, original)
+	}
+}
+
+func TestRunNativeRGBWriteSafelyPropagatesPartialChangeFlag(t *testing.T) {
+	controller := rgb.NativeController{VID: rgb.GigabyteRGBVendorID, PID: rgb.GigabyteRGBProductID}
+	wantCodes := [6]uint8{1, 2, 3, 4, 0, 1}
+	sentinel := errors.New("color packet failed after mode switch")
+	codes, changed, err := runNativeRGBWriteSafelyWith(
+		func(rgb.NativeController, []rgb.NativeARGBFrame, [6]uint8, bool, func() error) ([6]uint8, bool, error) {
+			return wantCodes, true, sentinel
+		},
+		controller, nil, [6]uint8{}, false, nil,
+	)
+	if !errors.Is(err, sentinel) || !changed || codes != wantCodes {
+		t.Fatalf("result codes=%v changed=%v err=%v", codes, changed, err)
+	}
+}
+
+func TestRunNativeRGBWriteSafelyMarksPanicsAsPotentialPartialWrites(t *testing.T) {
+	current := [6]uint8{1, 2, 3, 4, 0, 1}
+	codes, changed, err := runNativeRGBWriteSafelyWith(
+		func(rgb.NativeController, []rgb.NativeARGBFrame, [6]uint8, bool, func() error) ([6]uint8, bool, error) {
+			panic("simulated panic during feature-report send")
+		},
+		rgb.NativeController{}, nil, current, false, nil,
+	)
+	if err == nil || !strings.Contains(err.Error(), "simulated panic") {
+		t.Fatalf("unexpected panic conversion: %v", err)
+	}
+	if !changed || codes != current {
+		t.Fatalf("panic result codes=%v changed=%v, want current=%v true", codes, changed, current)
+	}
+}
+
+func TestRunNativeRGBWriteSafelyDoesNotMarkPreflightFailuresAsPartial(t *testing.T) {
+	sentinel := errors.New("invalid channel calibration")
+	codes, changed, err := runNativeRGBWriteSafelyWith(
+		func(rgb.NativeController, []rgb.NativeARGBFrame, [6]uint8, bool, func() error) ([6]uint8, bool, error) {
+			return [6]uint8{9, 9, 9, 9, 9, 9}, false, sentinel
+		},
+		rgb.NativeController{}, nil, [6]uint8{1, 2, 3, 4, 0, 1}, false, nil,
+	)
+	if !errors.Is(err, sentinel) || changed || codes != [6]uint8{9, 9, 9, 9, 9, 9} {
+		t.Fatalf("preflight result codes=%v changed=%v err=%v", codes, changed, err)
+	}
+}
+
+
+func TestPersistAndClearNativeRGBRestoreBaseline(t *testing.T) {
+	store, err := config.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &Engine{Cfg: store}
+	want := [6]uint8{4, 3, 2, 1, 0, 4}
+	if err := e.persistNativeRGBRestoreBaseline(want); err != nil {
+		t.Fatal(err)
+	}
+	got := store.GetRGB()
+	if !got.NativeRestorePending || got.NativeOriginalCountCodes != want {
+		t.Fatalf("persisted recovery state = pending:%v codes:%v", got.NativeRestorePending, got.NativeOriginalCountCodes)
+	}
+	if err := e.clearNativeRGBRestorePending(); err != nil {
+		t.Fatal(err)
+	}
+	if store.GetRGB().NativeRestorePending {
+		t.Fatal("recovery marker was not cleared")
+	}
+}
+
+func TestRunNativeRGBWritePersistsBaselineBeforeCallingWriter(t *testing.T) {
+	called := false
+	beforeWrite := func() error {
+		called = true
+		return nil
+	}
+	_, changed, err := runNativeRGBWriteSafelyWith(
+		func(_ rgb.NativeController, _ []rgb.NativeARGBFrame, current [6]uint8, _ bool, persist func() error) ([6]uint8, bool, error) {
+			if persist == nil {
+				t.Fatal("writer did not receive persistence callback")
+			}
+			if err := persist(); err != nil {
+				return current, false, err
+			}
+			return current, true, nil
+		},
+		rgb.NativeController{}, nil, [6]uint8{}, true, beforeWrite,
+	)
+	if err != nil || !changed || !called {
+		t.Fatalf("write result changed=%v called=%v err=%v", changed, called, err)
+	}
+}
+
+func TestRunNativeRGBWriteStopsBeforeHardwareWhenBaselineCannotPersist(t *testing.T) {
+	sentinel := errors.New("disk persistence failed")
+	called := false
+	_, changed, err := runNativeRGBWriteSafelyWith(
+		func(_ rgb.NativeController, _ []rgb.NativeARGBFrame, current [6]uint8, _ bool, persist func() error) ([6]uint8, bool, error) {
+			if persist != nil {
+				if err := persist(); err != nil {
+					return current, false, err
+				}
+			}
+			called = true
+			return current, true, nil
+		},
+		rgb.NativeController{}, nil, [6]uint8{}, true, func() error { return sentinel },
+	)
+	if !errors.Is(err, sentinel) || changed || called {
+		t.Fatalf("baseline failure result changed=%v writerCalled=%v err=%v", changed, called, err)
+	}
+}
+
+
+func TestRecoverNativeRGBWithRestoresSavedCodesAndClearsMarker(t *testing.T) {
+	store, err := config.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := [6]uint8{4, 3, 2, 1, 0, 4}
+	if err := store.Update(func(c *config.Config) {
+		c.RGB.NativeRestorePending = true
+		c.RGB.NativeOriginalCountCodes = original
+	}); err != nil {
+		t.Fatal(err)
+	}
+	e := &Engine{Cfg: store, st: Status{
+		NativeRGBInfo: &rgb.NativeHardwareInfo{ARGBCountCodes: [6]uint8{0, 1, 2, 3, 4, 0}},
+	}}
+	called := false
+	err = recoverNativeRGBWith(e, rgb.NativeController{PID: rgb.GigabyteRGBProductID}, original,
+		func(controller rgb.NativeController, codes [6]uint8) error {
+			called = true
+			if controller.PID != rgb.GigabyteRGBProductID || codes != original {
+				t.Fatalf("restore called with controller=%+v codes=%v", controller, codes)
+			}
+			return nil
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !called {
+		t.Fatal("restore callback was not called")
+	}
+	if store.GetRGB().NativeRestorePending {
+		t.Fatal("recovery marker was not cleared")
+	}
+	e.mu.Lock()
+	recovered := e.st.NativeRGBRecovered
+	gotCodes := e.st.NativeRGBInfo.ARGBCountCodes
+	e.mu.Unlock()
+	if !recovered || gotCodes != original {
+		t.Fatalf("recovery state recovered=%v codes=%v", recovered, gotCodes)
+	}
+}
+
+func TestRecoverNativeRGBWithKeepsMarkerWhenRestoreFails(t *testing.T) {
+	store, err := config.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := [6]uint8{4, 3, 2, 1, 0, 4}
+	if err := store.Update(func(c *config.Config) {
+		c.RGB.NativeRestorePending = true
+		c.RGB.NativeOriginalCountCodes = original
+	}); err != nil {
+		t.Fatal(err)
+	}
+	e := &Engine{Cfg: store}
+	sentinel := errors.New("restore packet failed")
+	err = recoverNativeRGBWith(e, rgb.NativeController{}, original,
+		func(rgb.NativeController, [6]uint8) error { return sentinel },
+	)
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("recovery error=%v, want %v", err, sentinel)
+	}
+	if !store.GetRGB().NativeRestorePending {
+		t.Fatal("failed recovery cleared the durable marker")
+	}
+	e.mu.Lock()
+	message := e.st.NativeRGBLastError
+	recovered := e.st.NativeRGBRecovered
+	e.mu.Unlock()
+	if message == "" || recovered {
+		t.Fatalf("failed recovery status message=%q recovered=%v", message, recovered)
+	}
+}
+
+func TestScanNativeRGBRefusesToRescanWhileOutputIsActive(t *testing.T) {
+	store, err := config.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &Engine{Cfg: store, st: Status{NativeRGBActive: true}}
+	if err := e.ScanNativeRGB(); err == nil || !strings.Contains(err.Error(), "turn off native sync") {
+		t.Fatalf("active rescan error=%v", err)
+	}
+}
+
+func TestProbeNativeSafelyRecoversPanic(t *testing.T) {
+	_, err := probeNativeSafely(func(rgb.NativeController) (rgb.NativeHardwareInfo, error) {
+		panic("simulated native probe panic")
+	}, rgb.NativeController{})
+	if err == nil || !strings.Contains(err.Error(), "simulated native probe panic") {
+		t.Fatalf("probe panic was not recovered: %v", err)
+	}
+}
