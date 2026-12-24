@@ -253,7 +253,7 @@ func TestRunNativeRGBWriteSafelyPropagatesPartialChangeFlag(t *testing.T) {
 func TestRunNativeRGBWriteSafelyMarksPanicsAsPotentialPartialWrites(t *testing.T) {
 	current := [6]uint8{1, 2, 3, 4, 0, 1}
 	codes, changed, err := runNativeRGBWriteSafelyWith(
-		func(rgb.NativeController, []rgb.NativeARGBFrame, [6]uint8) ([6]uint8, bool, error) {
+		func(rgb.NativeController, []rgb.NativeARGBFrame, [6]uint8, func() error) ([6]uint8, bool, error) {
 			panic("simulated panic during feature-report send")
 		},
 		rgb.NativeController{}, nil, current, nil,
@@ -269,7 +269,7 @@ func TestRunNativeRGBWriteSafelyMarksPanicsAsPotentialPartialWrites(t *testing.T
 func TestRunNativeRGBWriteSafelyDoesNotMarkPreflightFailuresAsPartial(t *testing.T) {
 	sentinel := errors.New("invalid channel calibration")
 	codes, changed, err := runNativeRGBWriteSafelyWith(
-		func(rgb.NativeController, []rgb.NativeARGBFrame, [6]uint8) ([6]uint8, bool, error) {
+		func(rgb.NativeController, []rgb.NativeARGBFrame, [6]uint8, func() error) ([6]uint8, bool, error) {
 			return [6]uint8{9, 9, 9, 9, 9, 9}, false, sentinel
 		},
 		rgb.NativeController{}, nil, [6]uint8{1, 2, 3, 4, 0, 1}, nil,
