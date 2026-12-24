@@ -141,7 +141,7 @@ function renderRGB(){
   const st=S.status||{};
   const outputCard=$('#nativeOutputCard');
   const outputActive=!!st.nativeRGBActive;
-  $('#nativeOutputPill').textContent=outputActive?'Syncing':'Standby';
+  $('#nativeOutputPill').textContent=st.nativeRGBOutputError?'Error':(outputActive?'Syncing':'Standby');
   $('#nativeOutputDetail').textContent=st.nativeRGBOutputError||(outputActive?'Sending the wallpaper color to the selected motherboard ARGB headers.':'Native hardware output is off; preview analysis cannot change LEDs.');
   $('#nativeOutputUpdated').textContent=st.nativeRGBLastUpdate?'Last hardware update: '+new Date(st.nativeRGBLastUpdate).toLocaleTimeString():'No hardware color has been sent.';
   outputCard.className='rotation-card '+(outputActive?'rgb-status-live':'rgb-status-off');
@@ -171,7 +171,7 @@ function renderRGB(){
   const info=st.nativeRGBInfo||null;
   $('#nativeLightingTitle').textContent=found?'Gigabyte controller detected':'No supported controller detected';
   $('#nativeLightingPill').textContent=found?'Detected':'Not detected';
-  $('#nativeLightingDetail').textContent=st.nativeRGBLastError|| (found?(info?'Controller information read successfully. No LED colors or effects have been changed.':'Controller found; controller information was not available.'):'No supported Gigabyte IT5711 lighting interface was detected.');
+  $('#nativeLightingDetail').textContent=st.nativeRGBLastError|| (found?(info?'Controller information read successfully. Output status is shown below.':'Controller found; controller information was not available.'):'No supported Gigabyte IT5711 lighting interface was detected.');
   if(info){
     const orders=(info.argbColorOrders||[]).join(' / ');
     const chip=Number(info.chipId||0).toString(16).toUpperCase().padStart(8,'0');
