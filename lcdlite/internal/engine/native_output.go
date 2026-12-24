@@ -135,15 +135,16 @@ func nativeFramesSignature(frames []rgb.NativeARGBFrame) string {
 	return b.String()
 }
 
-func runNativeRGBWriteSafely(controller rgb.NativeController, frames []rgb.NativeARGBFrame, current [6]uint8, beforeWrite func() error) (codes [6]uint8, mayHaveChanged bool, err error) {
-	return runNativeRGBWriteSafelyWith(rgb.WriteNativeARGBColor, controller, frames, current, beforeWrite)
+func runNativeRGBWriteSafely(controller rgb.NativeController, frames []rgb.NativeARGBFrame, current [6]uint8, configure bool, beforeWrite func() error) (codes [6]uint8, mayHaveChanged bool, err error) {
+	return runNativeRGBWriteSafelyWith(rgb.WriteNativeARGBColor, controller, frames, current, configure, beforeWrite)
 }
 
 func runNativeRGBWriteSafelyWith(
-	write func(rgb.NativeController, []rgb.NativeARGBFrame, [6]uint8, func() error) ([6]uint8, bool, error),
+	write func(rgb.NativeController, []rgb.NativeARGBFrame, [6]uint8, bool, func() error) ([6]uint8, bool, error),
 	controller rgb.NativeController,
 	frames []rgb.NativeARGBFrame,
 	current [6]uint8,
+	configure bool,
 	beforeWrite func() error,
 ) (codes [6]uint8, mayHaveChanged bool, err error) {
 	defer func() {
@@ -153,7 +154,7 @@ func runNativeRGBWriteSafelyWith(
 			err = fmt.Errorf("native RGB output panic: %v", recovered)
 		}
 	}()
-	return write(controller, frames, current, beforeWrite)
+	return write(controller, frames, current, configure, beforeWrite)
 }
 
 func runNativeRGBRestoreSafely(controller rgb.NativeController, original [6]uint8) (err error) {
@@ -289,8 +290,9 @@ func (e *Engine) rgbHardwareLoop() {
 			continue
 		}
 
+		configure := !active
 		var beforeWrite func() error
-		if !active {
+		if configure {
 			controller = snapshot.devices[0]
 			originalCodes = snapshot.info.ARGBCountCodes
 			currentCodes = originalCodes
@@ -300,7 +302,7 @@ func (e *Engine) rgbHardwareLoop() {
 		}
 
 		e.nativeScanMu.Lock()
-		updatedCodes, mayHaveChanged, writeErr := runNativeRGBWriteSafely(controller, frames, currentCodes, beforeWrite)
+		updatedCodes, mayHaveChanged, writeErr := runNativeRGBWriteSafely(controller, frames, currentCodes, configure, beforeWrite)
 		e.nativeScanMu.Unlock()
 		if writeErr != nil {
 			if mayHaveChanged && !active {
