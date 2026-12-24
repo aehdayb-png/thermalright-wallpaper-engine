@@ -204,7 +204,7 @@ func (e *Engine) rgbHardwareLoop() {
 		}
 		if !settings.NativeEnabled {
 			if active {
-				restore()
+				restore(false)
 			} else {
 				e.setNativeRGBOutput(false, nil, time.Time{})
 			}
@@ -214,27 +214,27 @@ func (e *Engine) rgbHardwareLoop() {
 		snapshot := e.nativeRGBSnapshot()
 		if !snapshot.scanned || len(snapshot.devices) == 0 {
 			err := fmt.Errorf("scan the motherboard controller before enabling native sync")
-			if active && !restore() { continue }
+			if active && !restore(false) { continue }
 			e.setNativeRGBOutput(false, err, time.Time{})
 			continue
 		}
 		if snapshot.info == nil {
 			err := fmt.Errorf("controller information and calibration are not available; scan again")
-			if active && !restore() { continue }
+			if active && !restore(false) { continue }
 			e.setNativeRGBOutput(false, err, time.Time{})
 			continue
 		}
 
 		color, err := parseRGBHex(snapshot.color)
 		if err != nil {
-			if active && !restore() { continue }
+			if active && !restore(false) { continue }
 			e.setNativeRGBOutput(false, err, time.Time{})
 			continue
 		}
 		frames, err := nativeFramesFromConfig(settings, *snapshot.info, color)
 		if err != nil {
 			if active {
-				if !restore() {
+				if !restore(false) {
 					continue
 				}
 			}
@@ -246,7 +246,7 @@ func (e *Engine) rgbHardwareLoop() {
 		if active && signature != lastSignature {
 			// Return to the known built-in state before changing which header
 			// masks/counts are owned by this app.
-			if !restore() {
+			if !restore(false) {
 				continue
 			}
 		}
@@ -272,7 +272,7 @@ func (e *Engine) rgbHardwareLoop() {
 		updatedCodes, writeErr := runNativeRGBWriteSafely(controller, frames, currentCodes)
 		e.nativeScanMu.Unlock()
 		if writeErr != nil {
-			if active && !restore() {
+			if active && !restore(false) {
 				continue
 			}
 			if writeErr.Error() != lastError {
