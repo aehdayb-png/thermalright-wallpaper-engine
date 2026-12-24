@@ -143,7 +143,7 @@ function renderRGB(){
   $('#nativeOutputPill').textContent=st.nativeRGBOutputError?'Error':(outputActive?'Syncing':'Standby');
   $('#nativeOutputDetail').textContent=st.nativeRGBOutputError||(outputActive?'Sending the wallpaper color to the selected motherboard ARGB headers.':'Native hardware output is off; preview analysis cannot change LEDs.');
   $('#nativeOutputUpdated').textContent=st.nativeRGBLastUpdate?'Last hardware update: '+new Date(st.nativeRGBLastUpdate).toLocaleTimeString():'No hardware color has been sent.';
-  outputCard.className='rotation-card '+(outputActive?'rgb-status-live':'rgb-status-off');
+  outputCard.className='rotation-card '+(st.nativeRGBOutputError?'rgb-status-off':(outputActive?'rgb-status-live':'rgb-status-off'));
   const sampleCard=$('#rgbColorCard');
   const sampled=String(st.rgbColor||'');
   const validColor=/^#[0-9a-f]{6}$/i.test(sampled);
