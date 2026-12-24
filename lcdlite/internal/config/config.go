@@ -54,6 +54,8 @@ type RGBSync struct {
 	UpdateMs      int              `json:"updateMs"`
 	NativeEnabled bool             `json:"nativeEnabled"`
 	NativeHeaders []NativeRGBHeader `json:"nativeHeaders"`
+	NativeRestorePending bool `json:"nativeRestorePending"`
+	NativeOriginalCountCodes [6]uint8 `json:"nativeOriginalCountCodes"`
 }
 
 type Config struct {
