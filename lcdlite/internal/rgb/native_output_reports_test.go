@@ -2,7 +2,6 @@ package rgb
 
 import (
 	"errors"
-	"reflect"
 	"testing"
 )
 
@@ -122,5 +121,4 @@ func TestPrepareNativeARGBReportsRejectsDuplicateAndNoHeaders(t *testing.T) {
 	if _, _, err := PrepareNativeARGBReports([]NativeARGBFrame{frame, frame}, [6]uint8{}); err == nil {
 		t.Fatal("expected duplicate-header error")
 	}
-	_ = reflect.DeepEqual // keep reflect available for packet comparisons below
 }
