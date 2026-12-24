@@ -19,6 +19,29 @@ func nativeARGBHeaderIndex(header byte) (int, error) {
 // complete hardware-write sequence. It has no device or operating-system I/O.
 // Other header counts are preserved, and the direct-mode mask contains only
 // the selected headers.
+// PrepareNativeARGBColorReports builds only per-header color payloads. It is
+// used after direct mode has already been configured so regular wallpaper
+// updates do not resend the global mode/count commands.
+func PrepareNativeARGBColorReports(frames []NativeARGBFrame) ([][]byte, error) {
+	if len(frames) == 0 {
+		return nil, fmt.Errorf("no ARGB headers are selected")
+	}
+	seen := make(map[byte]bool, len(frames))
+	var reports [][]byte
+	for _, frame := range frames {
+		if seen[frame.Header] {
+			return nil, fmt.Errorf("ARGB header 0x%02X is selected more than once", frame.Header)
+		}
+		seen[frame.Header] = true
+		packets, err := BuildIT5711ARGBPackets(frame.Header, frame.LEDCount, frame.Color, frame.ColorOrder)
+		if err != nil {
+			return nil, err
+		}
+		reports = append(reports, packets...)
+	}
+	return reports, nil
+}
+
 func PrepareNativeARGBReports(frames []NativeARGBFrame, currentCodes [6]uint8) ([][]byte, [6]uint8, error) {
 	updatedCodes := currentCodes
 	if len(frames) == 0 {
