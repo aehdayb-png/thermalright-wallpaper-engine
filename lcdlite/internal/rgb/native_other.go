@@ -10,7 +10,7 @@ func ProbeNative(controller NativeController) (NativeHardwareInfo, error) {
 	return NativeHardwareInfo{}, ErrNativeRGBUnsupported
 }
 
-func WriteNativeARGBColor(controller NativeController, frames []NativeARGBFrame, currentCodes [6]uint8, beforeWrite func() error) ([6]uint8, bool, error) {
+func WriteNativeARGBColor(controller NativeController, frames []NativeARGBFrame, currentCodes [6]uint8, configure bool, beforeWrite func() error) ([6]uint8, bool, error) {
 	return currentCodes, false, ErrNativeRGBUnsupported
 }
 
