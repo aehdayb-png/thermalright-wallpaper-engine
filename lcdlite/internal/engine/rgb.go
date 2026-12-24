@@ -120,7 +120,7 @@ func (e *Engine) rgbColorLoop() {
 		}
 
 		settings := e.Cfg.GetRGB()
-		if !settings.Enabled {
+		if !settings.Enabled && !settings.NativeEnabled {
 			if wasEnabled {
 				e.mu.Lock()
 				e.st.RGBSampling = false

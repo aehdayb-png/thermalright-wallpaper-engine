@@ -44,6 +44,14 @@ type NativeHardwareInfo struct {
 	FeatureReportBytes   uint16    `json:"featureReportBytes"`
 }
 
+// NativeARGBFrame represents one selected, calibrated motherboard ARGB header.
+type NativeARGBFrame struct {
+	Header     byte
+	LEDCount   int
+	Color      [3]uint8
+	ColorOrder string
+}
+
 var ErrNativeRGBUnsupported = errors.New("native RGB discovery is only available on Windows")
 
 func isGigabyteRGBInterface(vid, pid, usagePage, usage uint16) bool {
@@ -51,8 +59,6 @@ func isGigabyteRGBInterface(vid, pid, usagePage, usage uint16) bool {
 		usagePage == GigabyteRGBUsagePage && usage == GigabyteRGBUsage
 }
 
-// ParseNativeHardwareInfo decodes the IT5711 0x60 information report and the
-// optional 0x61 calibration report. It is pure and does not access hardware.
 func ParseNativeHardwareInfo(report, calibration []byte, featureReportBytes uint16) (NativeHardwareInfo, error) {
 	var info NativeHardwareInfo
 	if len(report) < 64 {
@@ -61,7 +67,6 @@ func ParseNativeHardwareInfo(report, calibration []byte, featureReportBytes uint
 	if report[0] != 0xCC {
 		return info, fmt.Errorf("unexpected controller report ID 0x%02X", report[0])
 	}
-
 	firmware := binary.LittleEndian.Uint32(report[4:8])
 	info.FirmwareVersion = fmt.Sprintf("%d.%d.%d.%d",
 		firmware&0xFF, (firmware>>8)&0xFF, (firmware>>16)&0xFF, (firmware>>24)&0xFF)
@@ -83,7 +88,6 @@ func ParseNativeHardwareInfo(report, calibration []byte, featureReportBytes uint
 		"UNKNOWN", "UNKNOWN",
 	}
 	info.BoardName = identifyNativeBoard(info.ChipID, info.ProductName)
-
 	if len(calibration) >= 20 && calibration[0] == 0xCC {
 		info.CalibrationAvailable = true
 		info.ARGBColorOrders[2] = decodeNativeColorOrder(binary.LittleEndian.Uint32(calibration[4:8]))

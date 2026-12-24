@@ -41,11 +41,19 @@ type Night struct {
 	Brightness int    `json:"brightness"`
 }
 
+type NativeRGBHeader struct {
+	ID       string `json:"id"`
+	Enabled  bool   `json:"enabled"`
+	LEDCount int    `json:"ledCount"`
+}
+
 type RGBSync struct {
-	Enabled bool `json:"enabled"`
-	Address string `json:"address"`
-	Selected []string `json:"selected"`
-	UpdateMs int `json:"updateMs"`
+	Enabled       bool             `json:"enabled"`
+	Address       string           `json:"address"`
+	Selected      []string         `json:"selected"`
+	UpdateMs      int              `json:"updateMs"`
+	NativeEnabled bool             `json:"nativeEnabled"`
+	NativeHeaders []NativeRGBHeader `json:"nativeHeaders"`
 }
 
 type Config struct {
@@ -82,7 +90,14 @@ func Default() Config {
 		Night:    Night{Start: "23:00", End: "07:00", Brightness: 25},
 		Playlist: Playlist{IDs: []string{}, IntervalSec: 300},
 		OpenUI:   true,
-		RGB: RGBSync{Address: "127.0.0.1:6742", Selected: []string{}, UpdateMs: 1200},
+		RGB: RGBSync{
+			Address: "127.0.0.1:6742", Selected: []string{}, UpdateMs: 1200,
+			NativeHeaders: []NativeRGBHeader{
+				{ID: "argb1", LEDCount: 0},
+				{ID: "argb2", LEDCount: 0},
+				{ID: "argb3", LEDCount: 0},
+			},
+		},
 		Widgets: []Widget{
 			{ID: "clock", Kind: "clock", Format: "15:04", X: 0.5, Y: 0.40, Align: "center", Size: 22, Color: "#FFFFFF", Shadow: true},
 			{ID: "date", Kind: "date", Format: "Monday, 2 January", X: 0.5, Y: 0.68, Align: "center", Size: 7, Color: "#DDDDDD", Shadow: true},
@@ -186,6 +201,24 @@ func merge(d, c Config) Config {
 	if c.RGB.UpdateMs < 500 { c.RGB.UpdateMs = d.RGB.UpdateMs }
 	if c.RGB.UpdateMs > 5000 { c.RGB.UpdateMs = 5000 }
 	if c.RGB.Selected == nil { c.RGB.Selected = []string{} }
+	if c.RGB.NativeHeaders == nil {
+		c.RGB.NativeHeaders = append([]NativeRGBHeader(nil), d.RGB.NativeHeaders...)
+	}
+	seenNativeHeaders := make(map[string]bool, len(c.RGB.NativeHeaders))
+	validNativeHeaders := c.RGB.NativeHeaders[:0]
+	for _, header := range c.RGB.NativeHeaders {
+		switch header.ID {
+		case "argb1", "argb2", "argb3":
+		default:
+			continue
+		}
+		if seenNativeHeaders[header.ID] { continue }
+		seenNativeHeaders[header.ID] = true
+		if header.LEDCount < 0 { header.LEDCount = 0 }
+		if header.LEDCount > 256 { header.LEDCount = 256 }
+		validNativeHeaders = append(validNativeHeaders, header)
+	}
+	c.RGB.NativeHeaders = validNativeHeaders
 	if c.Playlist.IDs == nil {
 		c.Playlist.IDs = []string{}
 	}
@@ -205,6 +238,7 @@ func (s *Store) Get() Config {
 	c.Widgets = append([]Widget(nil), s.c.Widgets...)
 	c.Playlist.IDs = append([]string{}, s.c.Playlist.IDs...)
 	c.RGB.Selected = append([]string{}, s.c.RGB.Selected...)
+	c.RGB.NativeHeaders = append([]NativeRGBHeader(nil), s.c.RGB.NativeHeaders...)
 	return c
 }
 
@@ -215,6 +249,7 @@ func (s *Store) GetRGB() RGBSync {
 	defer s.mu.RUnlock()
 	rgb := s.c.RGB
 	rgb.Selected = append([]string{}, s.c.RGB.Selected...)
+	rgb.NativeHeaders = append([]NativeRGBHeader(nil), s.c.RGB.NativeHeaders...)
 	return rgb
 }
 

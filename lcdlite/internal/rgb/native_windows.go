@@ -5,6 +5,7 @@ package rgb
 import (
 	"fmt"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -261,4 +262,129 @@ func nativeProbeCallError(operation string, callErr error) error {
 		return fmt.Errorf("%s: %w", operation, callErr)
 	}
 	return fmt.Errorf("%s failed", operation)
+}
+
+
+// WriteNativeARGBColor writes only the validated IT5711 count (0x34), direct
+// header mode (0x32), and ARGB data reports prepared by the pure codec. It
+// never resets the controller, saves settings to flash, or writes RAM.
+func WriteNativeARGBColor(controller NativeController, frames []NativeARGBFrame, currentCodes [6]uint8) ([6]uint8, error) {
+	reports, updatedCodes, err := PrepareNativeARGBReports(frames, currentCodes)
+	if err != nil {
+		return currentCodes, err
+	}
+	handle, err := openNativeOutputHandle(controller)
+	if err != nil {
+		return currentCodes, err
+	}
+	defer pNativeCloseHandle.Call(handle)
+
+	sender := func(report []byte) error {
+		ok, _, callErr := pNativeSetFeature.Call(
+			handle,
+			uintptr(unsafe.Pointer(&report[0])),
+			uintptr(len(report)),
+		)
+		if ok == 0 {
+			return nativeProbeCallError("write IT5711 feature report", callErr)
+		}
+		return nil
+	}
+	modeAttempted := false
+	for i, report := range reports {
+		if report[1] == 0x32 {
+			modeAttempted = true
+		}
+		if sendErr := sender(report); sendErr != nil {
+			// A failed count-only request must not change the user's existing
+			// effect mode. Roll back only once the mode request may have reached
+			// the controller or a color packet was attempted.
+			if modeAttempted {
+				rollback, buildErr := PrepareNativeARGBRestoreReports(currentCodes)
+				if buildErr == nil {
+					_ = sendNativeOutputReports(sender, rollback)
+				}
+			}
+			return currentCodes, fmt.Errorf("send native RGB report %d: %w", i+1, sendErr)
+		}
+		if report[1] == 0x32 {
+			// Give the controller time to switch between built-in and direct mode.
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
+	return updatedCodes, nil
+}
+
+// RestoreNativeARGB restores the count codes captured by the information
+// probe and enables built-in mode on the three supported addressable headers.
+// It cannot restore a prior custom effect preset because IT5711 does not expose
+// the previous mode mask in the information reports.
+func RestoreNativeARGB(controller NativeController, originalCodes [6]uint8) error {
+	reports, err := PrepareNativeARGBRestoreReports(originalCodes)
+	if err != nil {
+		return err
+	}
+	handle, err := openNativeOutputHandle(controller)
+	if err != nil {
+		return err
+	}
+	defer pNativeCloseHandle.Call(handle)
+
+	sender := func(report []byte) error {
+		ok, _, callErr := pNativeSetFeature.Call(
+			handle,
+			uintptr(unsafe.Pointer(&report[0])),
+			uintptr(len(report)),
+		)
+		if ok == 0 {
+			return nativeProbeCallError("restore IT5711 feature report", callErr)
+		}
+		return nil
+	}
+	return sendNativeOutputReports(sender, reports)
+}
+
+func sendNativeOutputReports(sender func([]byte) error, reports [][]byte) error {
+	for i, report := range reports {
+		if len(report) != 64 || report[0] != IT5711ReportID {
+			return fmt.Errorf("native RGB report %d is not a 64-byte IT5711 report", i)
+		}
+		if err := sender(report); err != nil {
+			return fmt.Errorf("send native RGB report %d: %w", i+1, err)
+		}
+		if report[1] == 0x32 {
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
+	return nil
+}
+
+func openNativeOutputHandle(controller NativeController) (uintptr, error) {
+	if controller.path == "" {
+		return 0, fmt.Errorf("controller path is unavailable; run the controller scan again")
+	}
+	if controller.VID != GigabyteRGBVendorID || controller.PID != GigabyteRGBProductID ||
+		controller.UsagePage != GigabyteRGBUsagePage || controller.Usage != GigabyteRGBUsage {
+		return 0, fmt.Errorf("refusing output to an unverified HID interface")
+	}
+	if controller.FeatureReportBytes < 64 {
+		return 0, fmt.Errorf("controller feature report is %d bytes; need at least 64", controller.FeatureReportBytes)
+	}
+	pathPtr, err := syscall.UTF16PtrFromString(controller.path)
+	if err != nil {
+		return 0, fmt.Errorf("encode controller path: %w", err)
+	}
+	handle, _, callErr := pNativeCreateFile.Call(
+		uintptr(unsafe.Pointer(pathPtr)),
+		nativeGenericRead|nativeGenericWrite,
+		nativeShareRead|nativeShareWrite,
+		0,
+		nativeOpenExisting,
+		nativeFileAttributeNormal,
+		0,
+	)
+	if handle == ^uintptr(0) {
+		return 0, nativeProbeCallError("open controller for native ARGB output", callErr)
+	}
+	return handle, nil
 }

@@ -9,3 +9,11 @@ func DiscoverNative() ([]NativeController, error) {
 func ProbeNative(controller NativeController) (NativeHardwareInfo, error) {
 	return NativeHardwareInfo{}, ErrNativeRGBUnsupported
 }
+
+func WriteNativeARGBColor(controller NativeController, frames []NativeARGBFrame, currentCodes [6]uint8) ([6]uint8, error) {
+	return currentCodes, ErrNativeRGBUnsupported
+}
+
+func RestoreNativeARGB(controller NativeController, originalCodes [6]uint8) error {
+	return ErrNativeRGBUnsupported
+}

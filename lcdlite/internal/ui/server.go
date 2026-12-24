@@ -222,6 +222,12 @@ func (s *Server) setConfig(w http.ResponseWriter, r *http.Request) {
 		c.Night.Brightness = clampI(c.Night.Brightness, 0, 100)
 		c.Playlist.IntervalSec = clampI(c.Playlist.IntervalSec, 5, 86400)
 		c.RGB.UpdateMs = clampI(c.RGB.UpdateMs, 500, 5000)
+		if len(c.RGB.NativeHeaders) > 3 {
+			c.RGB.NativeHeaders = c.RGB.NativeHeaders[:3]
+		}
+		for i := range c.RGB.NativeHeaders {
+			c.RGB.NativeHeaders[i].LEDCount = clampI(c.RGB.NativeHeaders[i].LEDCount, 0, 256)
+		}
 		if len(c.RGB.Selected) > 128 { c.RGB.Selected = c.RGB.Selected[:128] }
 		if len(c.Widgets) > 20 {
 			c.Widgets = c.Widgets[:20]

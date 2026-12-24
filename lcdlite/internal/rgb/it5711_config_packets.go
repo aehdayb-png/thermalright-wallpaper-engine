@@ -155,3 +155,21 @@ func DecodeIT5711Offset(report []byte) (uint16, error) {
 	}
 	return binary.LittleEndian.Uint16(report[2:4]), nil
 }
+
+
+// BuildIT5711LEDCountStateReport writes an exact six-header count state. It is
+// used only to restore the count codes observed before native sync was enabled.
+func BuildIT5711LEDCountStateReport(codes [6]uint8) ([]byte, error) {
+	for i, code := range codes {
+		if code > 4 {
+			return nil, fmt.Errorf("unknown current LED count code %d at index %d", code, i)
+		}
+	}
+	report := make([]byte, 64)
+	report[0] = IT5711ReportID
+	report[1] = it5711CmdSetLEDCounts
+	report[2] = (codes[1] << 4) | codes[0]
+	report[3] = (codes[3] << 4) | codes[2]
+	report[4] = (codes[5] << 4) | codes[4]
+	return report, nil
+}
