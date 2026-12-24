@@ -100,16 +100,6 @@ func (e *Engine) nativeRGBSnapshot() nativeRGBSnapshot {
 	return out
 }
 
-func (e *Engine) setNativeRGBCountCodes(codes [6]uint8) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if e.st.NativeRGBInfo != nil {
-		info := *e.st.NativeRGBInfo
-		info.ARGBCountCodes = codes
-		e.st.NativeRGBInfo = &info
-	}
-}
-
 func (e *Engine) setNativeRGBOutput(active bool, err error, updated time.Time) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -160,11 +150,16 @@ func (e *Engine) rgbHardwareLoop() {
 	var originalCodes, currentCodes [6]uint8
 	var lastColor, lastSignature, lastError string
 	var lastWrite time.Time
+	var lastRestoreAttempt time.Time
 
-	restore := func() bool {
+	restore := func(force bool) bool {
 		if !active {
 			return true
 		}
+		if !force && !lastRestoreAttempt.IsZero() && time.Since(lastRestoreAttempt) < time.Second {
+			return false
+		}
+		lastRestoreAttempt = time.Now()
 		e.nativeScanMu.Lock()
 		err := runNativeRGBRestoreSafely(controller, originalCodes)
 		e.nativeScanMu.Unlock()
@@ -176,7 +171,6 @@ func (e *Engine) rgbHardwareLoop() {
 			e.setNativeRGBOutput(true, err, time.Time{})
 			return false
 		}
-		e.setNativeRGBCountCodes(originalCodes)
 		active = false
 		lastColor, lastSignature = "", ""
 		lastWrite = time.Time{}
@@ -186,7 +180,7 @@ func (e *Engine) rgbHardwareLoop() {
 	}
 
 	defer func() {
-		if !restore() {
+		if !restore(true) {
 			e.setNativeRGBOutput(false, fmt.Errorf("native RGB output could not be restored during shutdown"), time.Time{})
 		}
 	}()
@@ -200,7 +194,7 @@ func (e *Engine) rgbHardwareLoop() {
 
 		settings := e.Cfg.GetRGB()
 		if e.Simulate {
-			if active && !restore() { continue }
+			if active && !restore(false) { continue }
 			if settings.NativeEnabled {
 				e.setNativeRGBOutput(false, fmt.Errorf("native hardware output is disabled in simulation mode"), time.Time{})
 			} else {
@@ -292,7 +286,6 @@ func (e *Engine) rgbHardwareLoop() {
 
 		active = true
 		currentCodes = updatedCodes
-		e.setNativeRGBCountCodes(currentCodes)
 		lastColor = colorHex(color)
 		lastSignature = signature
 		lastWrite = time.Now()
