@@ -240,10 +240,10 @@ func TestRunNativeRGBWriteSafelyPropagatesPartialChangeFlag(t *testing.T) {
 	wantCodes := [6]uint8{1, 2, 3, 4, 0, 1}
 	sentinel := errors.New("color packet failed after mode switch")
 	codes, changed, err := runNativeRGBWriteSafelyWith(
-		func(rgb.NativeController, []rgb.NativeARGBFrame, [6]uint8, func() error) ([6]uint8, bool, error) {
+		func(rgb.NativeController, []rgb.NativeARGBFrame, [6]uint8, bool, func() error) ([6]uint8, bool, error) {
 			return wantCodes, true, sentinel
 		},
-		controller, nil, [6]uint8{}, nil,
+		controller, nil, [6]uint8{}, false, nil,
 	)
 	if !errors.Is(err, sentinel) || !changed || codes != wantCodes {
 		t.Fatalf("result codes=%v changed=%v err=%v", codes, changed, err)
@@ -253,10 +253,10 @@ func TestRunNativeRGBWriteSafelyPropagatesPartialChangeFlag(t *testing.T) {
 func TestRunNativeRGBWriteSafelyMarksPanicsAsPotentialPartialWrites(t *testing.T) {
 	current := [6]uint8{1, 2, 3, 4, 0, 1}
 	codes, changed, err := runNativeRGBWriteSafelyWith(
-		func(rgb.NativeController, []rgb.NativeARGBFrame, [6]uint8, func() error) ([6]uint8, bool, error) {
+		func(rgb.NativeController, []rgb.NativeARGBFrame, [6]uint8, bool, func() error) ([6]uint8, bool, error) {
 			panic("simulated panic during feature-report send")
 		},
-		rgb.NativeController{}, nil, current, nil,
+		rgb.NativeController{}, nil, current, false, nil,
 	)
 	if err == nil || !strings.Contains(err.Error(), "simulated panic") {
 		t.Fatalf("unexpected panic conversion: %v", err)
@@ -269,10 +269,10 @@ func TestRunNativeRGBWriteSafelyMarksPanicsAsPotentialPartialWrites(t *testing.T
 func TestRunNativeRGBWriteSafelyDoesNotMarkPreflightFailuresAsPartial(t *testing.T) {
 	sentinel := errors.New("invalid channel calibration")
 	codes, changed, err := runNativeRGBWriteSafelyWith(
-		func(rgb.NativeController, []rgb.NativeARGBFrame, [6]uint8, func() error) ([6]uint8, bool, error) {
+		func(rgb.NativeController, []rgb.NativeARGBFrame, [6]uint8, bool, func() error) ([6]uint8, bool, error) {
 			return [6]uint8{9, 9, 9, 9, 9, 9}, false, sentinel
 		},
-		rgb.NativeController{}, nil, [6]uint8{1, 2, 3, 4, 0, 1}, nil,
+		rgb.NativeController{}, nil, [6]uint8{1, 2, 3, 4, 0, 1}, false, nil,
 	)
 	if !errors.Is(err, sentinel) || changed || codes != [6]uint8{9, 9, 9, 9, 9, 9} {
 		t.Fatalf("preflight result codes=%v changed=%v err=%v", codes, changed, err)
@@ -309,7 +309,7 @@ func TestRunNativeRGBWritePersistsBaselineBeforeCallingWriter(t *testing.T) {
 		return nil
 	}
 	_, changed, err := runNativeRGBWriteSafelyWith(
-		func(_ rgb.NativeController, _ []rgb.NativeARGBFrame, current [6]uint8, persist func() error) ([6]uint8, bool, error) {
+		func(_ rgb.NativeController, _ []rgb.NativeARGBFrame, current [6]uint8, _ bool, persist func() error) ([6]uint8, bool, error) {
 			if persist == nil {
 				t.Fatal("writer did not receive persistence callback")
 			}
@@ -318,7 +318,7 @@ func TestRunNativeRGBWritePersistsBaselineBeforeCallingWriter(t *testing.T) {
 			}
 			return current, true, nil
 		},
-		rgb.NativeController{}, nil, [6]uint8{}, beforeWrite,
+		rgb.NativeController{}, nil, [6]uint8{}, true, beforeWrite,
 	)
 	if err != nil || !changed || !called {
 		t.Fatalf("write result changed=%v called=%v err=%v", changed, called, err)
@@ -329,7 +329,7 @@ func TestRunNativeRGBWriteStopsBeforeHardwareWhenBaselineCannotPersist(t *testin
 	sentinel := errors.New("disk persistence failed")
 	called := false
 	_, changed, err := runNativeRGBWriteSafelyWith(
-		func(_ rgb.NativeController, _ []rgb.NativeARGBFrame, current [6]uint8, persist func() error) ([6]uint8, bool, error) {
+		func(_ rgb.NativeController, _ []rgb.NativeARGBFrame, current [6]uint8, _ bool, persist func() error) ([6]uint8, bool, error) {
 			if persist != nil {
 				if err := persist(); err != nil {
 					return current, false, err
@@ -338,7 +338,7 @@ func TestRunNativeRGBWriteStopsBeforeHardwareWhenBaselineCannotPersist(t *testin
 			called = true
 			return current, true, nil
 		},
-		rgb.NativeController{}, nil, [6]uint8{}, func() error { return sentinel },
+		rgb.NativeController{}, nil, [6]uint8{}, true, func() error { return sentinel },
 	)
 	if !errors.Is(err, sentinel) || changed || called {
 		t.Fatalf("baseline failure result changed=%v writerCalled=%v err=%v", changed, called, err)
