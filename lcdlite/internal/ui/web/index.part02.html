@@ -67,6 +67,26 @@
             <span class="pill">Research</span>
           </div>
         </div>
+        <div class="rotation-card rgb-status-off" id="nativeOutputCard" style="margin-top:16px">
+          <div class="rotation-top"><span class="rotation-dot"></span><strong class="rotation-title">Native motherboard color sync</strong><span id="nativeOutputPill" class="pill">Off</span></div>
+          <p id="nativeOutputDetail" class="rotation-detail">Hardware output is off. Preview color analysis alone never changes lighting.</p>
+          <p class="note" id="nativeOutputUpdated">No hardware color has been sent.</p>
+        </div>
+        <div class="chk"><input type="checkbox" id="nativeRGBSyncOn"><label for="nativeRGBSyncOn">Enable native motherboard ARGB sync</label></div>
+        <p class="note">Choose the motherboard headers that your LEDs are physically connected to. Enter the actual LED count on each selected header. Hardware output stays off until you enable this switch.</p>
+        <div class="rgb-device" style="margin-top:10px">
+          <span class="meta"><strong>D_LED1 · ARGB V2_1</strong><small>5V 3-pin addressable RGB header</small></span>
+          <span class="meta" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="nativeARGB1On"><label for="nativeARGB1On">Use</label><input type="number" id="nativeARGB1Count" min="0" max="256" step="1" value="0" style="width:76px" aria-label="D LED1 LED count"></span>
+        </div>
+        <div class="rgb-device">
+          <span class="meta"><strong>D_LED2 · ARGB V2_2</strong><small>5V 3-pin addressable RGB header</small></span>
+          <span class="meta" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="nativeARGB2On"><label for="nativeARGB2On">Use</label><input type="number" id="nativeARGB2Count" min="0" max="256" step="1" value="0" style="width:76px" aria-label="D LED2 LED count"></span>
+        </div>
+        <div class="rgb-device">
+          <span class="meta"><strong>D_LED3 · ARGB V2_3</strong><small>5V 3-pin addressable RGB header</small></span>
+          <span class="meta" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="nativeARGB3On"><label for="nativeARGB3On">Use</label><input type="number" id="nativeARGB3Count" min="0" max="256" step="1" value="0" style="width:76px" aria-label="D LED3 LED count"></span>
+        </div>
+        <p class="note">Enabling sync switches selected headers to direct color control. Turning it off restores built-in mode and the original LED-count settings, but the exact previous custom effect preset cannot be recovered. Kingston RAM sync is not included; no SMBus writes are made.</p>
         <div class="card-head" style="margin-top:16px"><h2>Planned controls</h2></div>
         <div class="note">• Match lighting to the dominant color of the current wallpaper or GIF.<br>• Choose which supported devices and motherboard ARGB zones follow the wallpaper.<br>• Show live detection, sync activity, and clear errors here.<br>• Keep RGB work isolated so it cannot interrupt LCD playback or preview.</div>
       </div>
