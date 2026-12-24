@@ -148,10 +148,12 @@ func TestSendNativeRestoreReportsAttemptsModeResetAfterCountFailure(t *testing.T
 
 func TestSendNativeRestoreReportsContinuesAfterInvalidReport(t *testing.T) {
 	var sent int
+	valid := make([]byte, 64)
+	valid[0] = IT5711ReportID
 	err := SendNativeRestoreReports(func([]byte) error {
 		sent++
 		return nil
-	}, [][]byte{{0xCC}, make([]byte, 64)})
+	}, [][]byte{{0xCC}, valid})
 	if err == nil {
 		t.Fatal("expected invalid report error")
 	}
