@@ -65,6 +65,9 @@ type Status struct {
 	NativeRGBLastError string `json:"nativeRGBLastError"`
 	NativeRGBDevices []rgb.NativeController `json:"nativeRGBDevices"`
 	NativeRGBInfo *rgb.NativeHardwareInfo `json:"nativeRGBInfo,omitempty"`
+	NativeRGBActive bool `json:"nativeRGBActive"`
+	NativeRGBOutputError string `json:"nativeRGBOutputError"`
+	NativeRGBLastUpdate string `json:"nativeRGBLastUpdate"`
 }
 
 type previewSnapshot struct {
@@ -89,7 +92,8 @@ type Engine struct {
 	stats *sysinfo.Sampler
 
 	mu      sync.Mutex
-	nativeScanMu sync.Mutex // serialize user-requested read-only HID scans
+	nativeScanMu sync.Mutex // serialize all access to the native HID controller
+	nativeOutputDone chan struct{}
 	st      Status
 	hsRaw   string
 	ctx     context.Context
@@ -132,12 +136,24 @@ func (e *Engine) Start() {
 	go e.builderLoop()
 	go e.scheduleLoop()
 	go e.rgbColorLoop() // isolated sampler; never touches USB or HID
+	e.nativeOutputDone = make(chan struct{})
+	go func() {
+		defer close(e.nativeOutputDone)
+		e.rgbHardwareLoop()
+	}()
 	e.Reload()
 }
 
 func (e *Engine) Stop() {
 	if e.cancel != nil {
 		e.cancel()
+	}
+	if e.nativeOutputDone != nil {
+		select {
+		case <-e.nativeOutputDone:
+		case <-time.After(2 * time.Second):
+			Logf("native RGB output shutdown restore exceeded 2 seconds")
+		}
 	}
 	e.stats.Stop()
 	e.srcMu.Lock()
