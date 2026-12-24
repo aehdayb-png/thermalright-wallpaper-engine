@@ -1,6 +1,9 @@
 package rgb
 
-import (\n\t"fmt"\n\t"strings"\n)
+import (
+	"fmt"
+	"strings"
+)
 
 func nativeARGBHeaderIndex(header byte) (int, error) {
 	switch header {
