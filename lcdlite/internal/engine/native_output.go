@@ -100,6 +100,19 @@ func (e *Engine) nativeRGBSnapshot() nativeRGBSnapshot {
 	return out
 }
 
+func (e *Engine) persistNativeRGBRestoreBaseline(codes [6]uint8) error {
+	return e.Cfg.Update(func(c *config.Config) {
+		c.RGB.NativeOriginalCountCodes = codes
+		c.RGB.NativeRestorePending = true
+	})
+}
+
+func (e *Engine) clearNativeRGBRestorePending() error {
+	return e.Cfg.Update(func(c *config.Config) {
+		c.RGB.NativeRestorePending = false
+	})
+}
+
 func (e *Engine) setNativeRGBOutput(active bool, err error, updated time.Time) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -122,15 +135,16 @@ func nativeFramesSignature(frames []rgb.NativeARGBFrame) string {
 	return b.String()
 }
 
-func runNativeRGBWriteSafely(controller rgb.NativeController, frames []rgb.NativeARGBFrame, current [6]uint8) (codes [6]uint8, mayHaveChanged bool, err error) {
-	return runNativeRGBWriteSafelyWith(rgb.WriteNativeARGBColor, controller, frames, current)
+func runNativeRGBWriteSafely(controller rgb.NativeController, frames []rgb.NativeARGBFrame, current [6]uint8, beforeWrite func() error) (codes [6]uint8, mayHaveChanged bool, err error) {
+	return runNativeRGBWriteSafelyWith(rgb.WriteNativeARGBColor, controller, frames, current, beforeWrite)
 }
 
 func runNativeRGBWriteSafelyWith(
-	write func(rgb.NativeController, []rgb.NativeARGBFrame, [6]uint8) ([6]uint8, bool, error),
+	write func(rgb.NativeController, []rgb.NativeARGBFrame, [6]uint8, func() error) ([6]uint8, bool, error),
 	controller rgb.NativeController,
 	frames []rgb.NativeARGBFrame,
 	current [6]uint8,
+	beforeWrite func() error,
 ) (codes [6]uint8, mayHaveChanged bool, err error) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
@@ -139,7 +153,7 @@ func runNativeRGBWriteSafelyWith(
 			err = fmt.Errorf("native RGB output panic: %v", recovered)
 		}
 	}()
-	return write(controller, frames, current)
+	return write(controller, frames, current, beforeWrite)
 }
 
 func runNativeRGBRestoreSafely(controller rgb.NativeController, original [6]uint8) (err error) {
@@ -180,6 +194,9 @@ func (e *Engine) rgbHardwareLoop() {
 			lastError = err.Error()
 			e.setNativeRGBOutput(true, err, time.Time{})
 			return false
+		}
+		if err := e.clearNativeRGBRestorePending(); err != nil {
+			Logf("native RGB restore completed but recovery marker could not be cleared: %v", err)
 		}
 		active = false
 		lastColor, lastSignature = "", ""
@@ -272,14 +289,18 @@ func (e *Engine) rgbHardwareLoop() {
 			continue
 		}
 
+		var beforeWrite func() error
 		if !active {
 			controller = snapshot.devices[0]
 			originalCodes = snapshot.info.ARGBCountCodes
 			currentCodes = originalCodes
+			beforeWrite = func() error {
+				return e.persistNativeRGBRestoreBaseline(originalCodes)
+			}
 		}
 
 		e.nativeScanMu.Lock()
-		updatedCodes, mayHaveChanged, writeErr := runNativeRGBWriteSafely(controller, frames, currentCodes)
+		updatedCodes, mayHaveChanged, writeErr := runNativeRGBWriteSafely(controller, frames, currentCodes, beforeWrite)
 		e.nativeScanMu.Unlock()
 		if writeErr != nil {
 			if mayHaveChanged && !active {
