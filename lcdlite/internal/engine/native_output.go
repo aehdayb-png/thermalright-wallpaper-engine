@@ -188,6 +188,15 @@ func (e *Engine) rgbHardwareLoop() {
 		}
 
 		settings := e.Cfg.GetRGB()
+		if e.Simulate {
+			if active && !restore() { continue }
+			if settings.NativeEnabled {
+				e.setNativeRGBOutput(false, fmt.Errorf("native hardware output is disabled in simulation mode"), time.Time{})
+			} else {
+				e.setNativeRGBOutput(false, nil, time.Time{})
+			}
+			continue
+		}
 		if !settings.NativeEnabled {
 			if active {
 				restore()
@@ -265,6 +274,7 @@ func (e *Engine) rgbHardwareLoop() {
 				Logf("native RGB output: %v", writeErr)
 			}
 			lastError = writeErr.Error()
+			lastWrite = time.Now() // throttle repeated HID failures to the configured sync interval
 			e.setNativeRGBOutput(false, writeErr, time.Time{})
 			continue
 		}
