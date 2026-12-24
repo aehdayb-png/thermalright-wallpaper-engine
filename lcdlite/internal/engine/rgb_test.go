@@ -440,3 +440,27 @@ func TestProbeNativeSafelyRecoversPanic(t *testing.T) {
 		t.Fatalf("probe panic was not recovered: %v", err)
 	}
 }
+
+
+func TestNativeOutputReadyBlocksWritesUntilRestoreSucceeds(t *testing.T) {
+	called := false
+	if !nativeOutputReady(false, func() bool {
+		called = true
+		return false
+	}) {
+		t.Fatal("output should be ready when no restore is pending")
+	}
+	if called {
+		t.Fatal("restore callback should not run when restore is not pending")
+	}
+
+	if nativeOutputReady(true, func() bool { return false }) {
+		t.Fatal("output must remain blocked while restore fails")
+	}
+	if !nativeOutputReady(true, func() bool { return true }) {
+		t.Fatal("output should resume after restore succeeds")
+	}
+	if nativeOutputReady(true, nil) {
+		t.Fatal("output must remain blocked if restore callback is unavailable")
+	}
+}
