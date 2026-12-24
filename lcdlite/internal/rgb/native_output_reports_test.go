@@ -19,8 +19,8 @@ func TestPrepareNativeARGBReportsBuildsSelectedHeaderSequence(t *testing.T) {
 	if updated != [6]uint8{0, 1, 2, 2, 3, 4} {
 		t.Fatalf("updated count codes = %v", updated)
 	}
-	if len(reports) != 4 {
-		t.Fatalf("report count=%d, want count + mode + two color reports", len(reports))
+	if len(reports) != 8 {
+		t.Fatalf("report count=%d, want count + mode + one D_LED1 packet + five D_LED3 packets", len(reports))
 	}
 	if reports[0][1] != 0x34 || reports[1][1] != 0x32 {
 		t.Fatalf("first reports should configure counts then direct mode: %02X %02X", reports[0][1], reports[1][1])
@@ -29,8 +29,8 @@ func TestPrepareNativeARGBReportsBuildsSelectedHeaderSequence(t *testing.T) {
 	if reports[1][2] != 0x09 {
 		t.Fatalf("direct-mode mask=0x%02X, want 0x09", reports[1][2])
 	}
-	if reports[2][1] != IT5711ARGBHeader1 || reports[3][1] != IT5711ARGBHeader3 {
-		t.Fatalf("color packet order is wrong: %02X %02X", reports[2][1], reports[3][1])
+	if reports[2][1] != IT5711ARGBHeader1 || reports[3][1] != IT5711ARGBHeader3 || reports[7][1] != IT5711ARGBHeader3 {
+		t.Fatalf("color packet order is wrong: %02X %02X ... %02X", reports[2][1], reports[3][1], reports[7][1])
 	}
 }
 
@@ -46,8 +46,8 @@ func TestPrepareNativeARGBReportsPreservesCountsWhenBucketsMatch(t *testing.T) {
 	if updated != current {
 		t.Fatalf("count codes changed unexpectedly: %v", updated)
 	}
-	if len(reports) != 2 || reports[0][1] != 0x32 {
-		t.Fatalf("expected mode + color report, got %d reports", len(reports))
+	if len(reports) != 3 || reports[0][1] != 0x32 {
+		t.Fatalf("expected mode + two color reports for 20 LEDs, got %d reports", len(reports))
 	}
 }
 
