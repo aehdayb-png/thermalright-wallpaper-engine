@@ -29,11 +29,12 @@ The tested panel displayed correctly with engine rotation set to 180°. The app 
 - GIF frame delays preserve 10 ms timing increments; zero-delay frames use a 100 ms fallback.
 - Diagnostics distinguish new media frames, keep-alive writes, average USB write time, and queue replacements.
 - Wallpaper library search and rename controls.
-- A dedicated Lighting panel that clearly reports the current native RGB detection status. Detection and color writes are paused until the controller protocol is independently validated.
+- Wallpaper dominant-color analysis, isolated from the LCD frame-send path.
+- Experimental, opt-in native ARGB output for the GIGABYTE B850 AORUS ELITE WIFI7 ICE. Requires a manual controller scan, verified calibration, explicit D_LED1/2/3 selection, and the actual LED count.
 
 ## Lighting support
 
-The Lighting page currently reports that native RGB detection is paused. No RGB hardware is accessed or changed. AIO fans connected to a motherboard ARGB header remain controlled by the motherboard's existing settings; Kingston FURY RGB RAM is not written to. RGB work remains isolated from LCD playback and preview.
+Native motherboard output is OFF by default. When explicitly enabled, the app uses the IT5711 controller's calibrated ARGB headers to follow the current wallpaper color. Disabling sync or closing the app normally restores built-in mode and the original LED-count settings; the exact previous custom effect preset cannot be recovered. The AIO fan LEDs follow whichever 5V ARGB header they are physically connected to. Kingston FURY RGB RAM is not written to, and no SMBus writes are made. Hardware output has passed code/Windows-build checks but still requires physical verification on the user's PC. RGB work runs in a separate worker and does not share the LCD USB sender.
 
 ## Source, builds and releases
 
