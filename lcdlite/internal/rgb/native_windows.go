@@ -289,14 +289,23 @@ func WriteNativeARGBColor(controller NativeController, frames []NativeARGBFrame,
 		}
 		return nil
 	}
-	if err := SendNativeFeatureReports(sender, reports); err != nil {
-		// Best-effort rollback after any partial write. Return headers to their
-		// built-in mode and restore the exact six LED count codes captured earlier.
-		rollback, buildErr := PrepareNativeARGBRestoreReports(currentCodes)
-		if buildErr == nil {
-			_ = SendNativeFeatureReports(sender, rollback)
+	modeAttempted := false
+	for i, report := range reports {
+		if report[1] == 0x32 {
+			modeAttempted = true
 		}
-		return currentCodes, err
+		if sendErr := sender(report); sendErr != nil {
+			// A failed count-only request must not change the user's existing
+			// effect mode. Roll back only once the mode request may have reached
+			// the controller or a color packet was attempted.
+			if modeAttempted {
+				rollback, buildErr := PrepareNativeARGBRestoreReports(currentCodes)
+				if buildErr == nil {
+					_ = SendNativeFeatureReports(sender, rollback)
+				}
+			}
+			return currentCodes, fmt.Errorf("send native RGB report %d: %w", i+1, sendErr)
+		}
 	}
 	return updatedCodes, nil
 }
