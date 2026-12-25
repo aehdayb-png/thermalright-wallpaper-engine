@@ -73,13 +73,14 @@
           <p class="note" id="nativeOutputUpdated">No hardware color has been sent.</p>
         </div>
         <div class="chk"><input type="checkbox" id="nativeRGBSyncOn"><label for="nativeRGBSyncOn">Enable 5V ARGB header sync</label></div>
-        <p class="note">This controls external LEDs connected to the selected 5V ARGB headers only. Enter the actual LED count for each selected header. The motherboard's built-in lighting and RAM are not controlled yet. Hardware output stays off until you enable this switch.</p>
+        <p class="note">Your AIO cable is connected to <strong>ARGB_2_2 → D_LED2</strong>. Select D_LED2 only. Enter the actual total LED count for that chain before enabling sync. The motherboard's built-in lighting and RAM are not controlled yet.</p>
+        <p class="note" id="nativeARGBGuidance" role="status">D_LED2 is identified. Choose only this header, then enter the number of LEDs physically connected in its chain. Sync will remain blocked until the count is valid.</p>
         <div class="rgb-device" style="margin-top:10px">
           <span class="meta"><strong>D_LED1 · ARGB V2_1</strong><small>5V 3-pin addressable RGB header</small></span>
           <span class="meta" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="nativeARGB1On"><label for="nativeARGB1On">Use</label><input type="number" id="nativeARGB1Count" min="0" max="256" step="1" value="0" style="width:76px" aria-label="D LED1 LED count"></span>
         </div>
         <div class="rgb-device">
-          <span class="meta"><strong>D_LED2 · ARGB V2_2</strong><small>5V 3-pin addressable RGB header</small></span>
+          <span class="meta"><strong>D_LED2 · ARGB V2_2 · Your AIO header</strong><small>5V 3-pin addressable RGB header</small></span>
           <span class="meta" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="nativeARGB2On"><label for="nativeARGB2On">Use</label><input type="number" id="nativeARGB2Count" min="0" max="256" step="1" value="0" style="width:76px" aria-label="D LED2 LED count"></span>
         </div>
         <div class="rgb-device">
