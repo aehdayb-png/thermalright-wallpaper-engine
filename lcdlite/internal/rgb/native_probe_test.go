@@ -18,7 +18,7 @@ func TestParseNativeHardwareInfo(t *testing.T) {
 	copy(report[12:40], "B850 AORUS ELITE WIFI7 ICE")
 	binary.LittleEndian.PutUint32(report[44:48], 0x00000102) // RGB
 	binary.LittleEndian.PutUint32(report[48:52], 0x00020100) // BGR
-	binary.LittleEndian.PutUint32(report[56:60], 0x094001DF)
+	binary.LittleEndian.PutUint32(report[56:60], GigabyteIT5711ChipID)
 
 	calibration := make([]byte, 64)
 	calibration[0] = 0xCC
@@ -35,7 +35,7 @@ func TestParseNativeHardwareInfo(t *testing.T) {
 	if got.FirmwareVersion != "1.2.3.4" {
 		t.Fatalf("firmware = %q", got.FirmwareVersion)
 	}
-	if !got.StripDetected || got.SupportFlags != 1 || got.ChipID != 0x094001DF {
+	if !got.StripDetected || got.SupportFlags != 1 || got.ChipID != GigabyteIT5711ChipID {
 		t.Fatalf("unexpected controller info: %+v", got)
 	}
 	if got.ARGBCountCodes != [6]uint8{0, 1, 2, 3, 4, 0} {
@@ -69,5 +69,44 @@ func TestParseNativeHardwareInfoMarksMissingCalibration(t *testing.T) {
 	}
 	if got.CalibrationAvailable || got.ARGBColorOrders[2] != "UNKNOWN" {
 		t.Fatalf("missing calibration was not marked unknown: %+v", got)
+	}
+}
+
+
+func TestIdentifyNativeBoardWithSystemSMBIOSIdentity(t *testing.T) {
+	got := identifyNativeBoardWithSystem(
+		GigabyteIT5711ChipID,
+		"IT5711-GIGABYTE",
+		"Gigabyte Technology Co., Ltd.",
+		"B850 AORUS ELITE WIFI7 ICE",
+	)
+	if got != "GIGABYTE B850 AORUS ELITE WIFI7 ICE" {
+		t.Fatalf("board identity = %q", got)
+	}
+}
+
+func TestIdentifyNativeBoardDoesNotTrustIT5711ChipAlone(t *testing.T) {
+	cases := []struct {
+		name, manufacturer, product string
+		chip uint32
+	}{
+		{name: "unknown board", manufacturer: "Gigabyte", product: "B850 EAGLE ICE", chip: GigabyteIT5711ChipID},
+		{name: "wrong manufacturer", manufacturer: "ASUS", product: "B850 AORUS ELITE WIFI7 ICE", chip: GigabyteIT5711ChipID},
+		{name: "wrong controller", manufacturer: "Gigabyte", product: "B850 AORUS ELITE WIFI7 ICE", chip: 0x094001DF},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := identifyNativeBoardWithSystem(tc.chip, "IT5711-GIGABYTE", tc.manufacturer, tc.product)
+			if got == "GIGABYTE B850 AORUS ELITE WIFI7 ICE" {
+				t.Fatalf("unsupported identity was accepted: %+v", tc)
+			}
+		})
+	}
+}
+
+func TestIdentifyNativeBoardFromControllerProductString(t *testing.T) {
+	got := identifyNativeBoard(GigabyteIT5711ChipID, "B850 AORUS ELITE WIFI7 ICE")
+	if got != "GIGABYTE B850 AORUS ELITE WIFI7 ICE" {
+		t.Fatalf("board identity = %q", got)
 	}
 }
