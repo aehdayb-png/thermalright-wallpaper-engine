@@ -43,6 +43,6 @@ Native motherboard output is OFF by default. When explicitly enabled, the app us
 
 The Go source is under `lcdlite/`. GitHub Actions runs the Go test suite and builds the Windows GUI executable on pushes to `main` and pull requests. Pushing a `v*` tag also publishes the EXE and a SHA-256 checksum.
 
-[Latest release: v0.9.2](https://github.com/aehdayb-png/thermalright-wallpaper-engine/releases/tag/v0.9.2)
+[Latest release: v0.9.3](https://github.com/aehdayb-png/thermalright-wallpaper-engine/releases/tag/v0.9.3)
 
 No local import script or PowerShell command is needed to prepare or build the repository.
