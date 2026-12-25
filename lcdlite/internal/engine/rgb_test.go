@@ -144,7 +144,7 @@ func TestNativeFramesFromConfigMapsOnlySupportedARGBHeaders(t *testing.T) {
 	}}
 	info := rgb.NativeHardwareInfo{
 		BoardName: supportedNativeBoard,
-		ChipID: 0x094001DF,
+		ChipID: rgb.GigabyteIT5711ChipID,
 		ARGBColorOrders: [4]string{"RGB", "BGR", "GRB", "RGB"},
 		CalibrationAvailable: true,
 	}
@@ -171,14 +171,14 @@ func TestNativeFramesFromConfigRejectsUnsupportedBoard(t *testing.T) {
 	settings := config.RGBSync{NativeHeaders: []config.NativeRGBHeader{
 		{ID: "argb1", Enabled: true, LEDCount: 12},
 	}}
-	info := rgb.NativeHardwareInfo{BoardName: "Unknown board", ChipID: 0x094001DF, ARGBColorOrders: [4]string{"RGB"}}
+	info := rgb.NativeHardwareInfo{BoardName: "Unknown board", ChipID: rgb.GigabyteIT5711ChipID, ARGBColorOrders: [4]string{"RGB"}}
 	if _, err := nativeFramesFromConfig(settings, info, [3]uint8{1, 2, 3}); err == nil {
 		t.Fatal("expected unsupported board to be rejected")
 	}
 }
 
 func TestNativeFramesFromConfigRequiresSelectionAndValidCount(t *testing.T) {
-	info := rgb.NativeHardwareInfo{BoardName: supportedNativeBoard, ChipID: 0x094001DF, ARGBColorOrders: [4]string{"RGB", "BGR", "GRB", "RGB"}, CalibrationAvailable: true}
+	info := rgb.NativeHardwareInfo{BoardName: supportedNativeBoard, ChipID: rgb.GigabyteIT5711ChipID, ARGBColorOrders: [4]string{"RGB", "BGR", "GRB", "RGB"}, CalibrationAvailable: true}
 	cases := []config.RGBSync{
 		{},
 		{NativeHeaders: []config.NativeRGBHeader{{ID: "argb1", Enabled: true, LEDCount: 0}}},
@@ -196,7 +196,7 @@ func TestNativeFramesFromConfigRequiresSelectionAndValidCount(t *testing.T) {
 func TestNativeFramesFromConfigRequiresCalibrationForThirdHeader(t *testing.T) {
 	settings := config.RGBSync{NativeHeaders: []config.NativeRGBHeader{{ID: "argb3", Enabled: true, LEDCount: 20}}}
 	info := rgb.NativeHardwareInfo{
-		BoardName: supportedNativeBoard, ChipID: 0x094001DF,
+		BoardName: supportedNativeBoard, ChipID: rgb.GigabyteIT5711ChipID,
 		ARGBColorOrders: [4]string{"RGB", "BGR", "GRB", "RGB"},
 		CalibrationAvailable: false,
 	}
