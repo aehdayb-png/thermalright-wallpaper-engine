@@ -2,6 +2,8 @@
 
 package rgb
 
+func nativeSystemBoardIdentity() (string, string) { return "", "" }
+
 func DiscoverNative() ([]NativeController, error) {
 	return nil, ErrNativeRGBUnsupported
 }
