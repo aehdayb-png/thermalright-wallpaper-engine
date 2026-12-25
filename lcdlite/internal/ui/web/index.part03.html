@@ -54,7 +54,11 @@ function setup(){
     c().rgb.nativeEnabled=nativeSyncToggle.checked;
     save();
   });
-  painters.push(()=>{
+  const updateNativeARGBGuidance=()=>{
+    if(c().rgb.nativeEnabled&&!validNativeSetup()){
+      c().rgb.nativeEnabled=false;
+      save();
+    }
     nativeSyncToggle.checked=!!c().rgb.nativeEnabled;
     const selected=nativeHeaders().filter(h=>h.enabled);
     const invalid=selected.filter(h=>!Number.isInteger(+h.ledCount)||+h.ledCount<1||+h.ledCount>256);
@@ -65,19 +69,21 @@ function setup(){
     }else{
       nativeARGBGuidance.textContent='Header configuration is complete. Confirm that only D_LED2 is selected before enabling hardware sync.';
     }
-  });
+  };
+  painters.push(updateNativeARGBGuidance);
   for(const [key,onId,countId] of [
     ['argb1','nativeARGB1On','nativeARGB1Count'],
     ['argb2','nativeARGB2On','nativeARGB2Count'],
     ['argb3','nativeARGB3On','nativeARGB3Count']
   ]){
     const on=$('#'+onId), count=$('#'+countId);
-    on.addEventListener('change',()=>{nativeHeader(key).enabled=on.checked;save()});
+    on.addEventListener('change',()=>{nativeHeader(key).enabled=on.checked;save();updateNativeARGBGuidance()});
     count.addEventListener('change',()=>{
       const value=Number.parseInt(count.value,10);
       nativeHeader(key).ledCount=Number.isFinite(value)?Math.max(0,Math.min(256,value)):0;
       count.value=nativeHeader(key).ledCount;
       save();
+      updateNativeARGBGuidance();
     });
     painters.push(()=>{
       const h=nativeHeader(key);
