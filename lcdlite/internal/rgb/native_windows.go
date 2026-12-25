@@ -227,7 +227,16 @@ func ProbeNative(controller NativeController) (NativeHardwareInfo, error) {
 		// future color writer must refuse to operate without known calibration.
 		calibration = nil
 	}
-	return ParseNativeHardwareInfo(report, calibration, controller.FeatureReportBytes)
+	info, err = ParseNativeHardwareInfo(report, calibration, controller.FeatureReportBytes)
+	if err != nil {
+		return info, err
+	}
+	info.SystemBoardManufacturer, info.SystemBoardProduct = nativeSystemBoardIdentity()
+	info.BoardName = identifyNativeBoardWithSystem(
+		info.ChipID, info.ProductName,
+		info.SystemBoardManufacturer, info.SystemBoardProduct,
+	)
+	return info, nil
 }
 
 func readNativeInfoReport(handle uintptr, command byte) ([]byte, error) {

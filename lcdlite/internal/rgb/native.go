@@ -12,6 +12,9 @@ const (
 	GigabyteRGBProductID uint16 = 0x5711
 	GigabyteRGBUsagePage uint16 = 0xFF89
 	GigabyteRGBUsage     uint16 = 0x00CC
+
+	// GigabyteIT5711ChipID is reported by the IT5711 controller.
+	GigabyteIT5711ChipID uint32 = 0x5711C000
 )
 
 // NativeController describes a supported motherboard RGB HID interface.
@@ -30,9 +33,11 @@ type NativeController struct {
 // NativeHardwareInfo is returned by the explicit IT5711 controller information
 // probe. It describes firmware and ARGB calibration; it contains no LED output.
 type NativeHardwareInfo struct {
-	BoardName            string    `json:"boardName"`
-	ProductName          string    `json:"productName"`
-	FirmwareVersion      string    `json:"firmwareVersion"`
+	BoardName               string    `json:"boardName"`
+	ProductName             string    `json:"productName"`
+	SystemBoardManufacturer string    `json:"systemBoardManufacturer"`
+	SystemBoardProduct      string    `json:"systemBoardProduct"`
+	FirmwareVersion         string    `json:"firmwareVersion"`
 	FirmwareID           uint8     `json:"firmwareId"`
 	DeviceNumber         uint8     `json:"deviceNumber"`
 	StripDetected        bool      `json:"stripDetected"`
@@ -97,17 +102,33 @@ func ParseNativeHardwareInfo(report, calibration []byte, featureReportBytes uint
 }
 
 func identifyNativeBoard(chipID uint32, productName string) string {
-	if chipID != 0x094001DF {
+	return identifyNativeBoardWithSystem(chipID, productName, "", "")
+}
+
+// identifyNativeBoardWithSystem requires both the IT5711 controller and an
+// exact baseboard identity. The controller chip alone is not sufficient:
+// multiple Gigabyte boards use this controller.
+func identifyNativeBoardWithSystem(chipID uint32, productName, systemManufacturer, systemProduct string) string {
+	if chipID != GigabyteIT5711ChipID {
 		return "Unknown Gigabyte IT5711 board"
 	}
-	name := strings.ToUpper(productName)
-	if strings.Contains(name, "B850") && strings.Contains(name, "ICE") {
+	if isB850AorusEliteWiFi7ICE(productName) {
 		return "GIGABYTE B850 AORUS ELITE WIFI7 ICE"
 	}
-	if strings.Contains(name, "B850") {
-		return "GIGABYTE B850 AORUS ELITE WIFI7 family"
+	if strings.Contains(strings.ToUpper(systemManufacturer), "GIGABYTE") &&
+		isB850AorusEliteWiFi7ICE(systemProduct) {
+		return "GIGABYTE B850 AORUS ELITE WIFI7 ICE"
 	}
-	return "GIGABYTE B850 AORUS ELITE WIFI7 family (chip ID 0x094001DF)"
+	return "Unknown Gigabyte IT5711 board"
+}
+
+func isB850AorusEliteWiFi7ICE(value string) bool {
+	name := strings.ToUpper(strings.TrimSpace(value))
+	return strings.Contains(name, "B850") &&
+		strings.Contains(name, "AORUS") &&
+		strings.Contains(name, "ELITE") &&
+		strings.Contains(name, "WIFI7") &&
+		strings.Contains(name, "ICE")
 }
 
 func decodeNativeColorOrder(value uint32) string {

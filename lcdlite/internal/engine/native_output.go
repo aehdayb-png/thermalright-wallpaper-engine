@@ -20,8 +20,11 @@ type nativeRGBSnapshot struct {
 }
 
 func nativeFramesFromConfig(settings config.RGBSync, info rgb.NativeHardwareInfo, color [3]uint8) ([]rgb.NativeARGBFrame, error) {
-	if info.ChipID != 0x094001DF || info.BoardName != supportedNativeBoard {
-		return nil, fmt.Errorf("native output is restricted to %s", supportedNativeBoard)
+	if info.ChipID != rgb.GigabyteIT5711ChipID || info.BoardName != supportedNativeBoard {
+		return nil, fmt.Errorf(
+			"native output requires the verified %s IT5711 controller (chip 0x%08X; detected board %q)",
+			supportedNativeBoard, info.ChipID, info.BoardName,
+		)
 	}
 
 	type mapping struct {

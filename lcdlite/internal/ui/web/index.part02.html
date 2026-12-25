@@ -55,7 +55,7 @@
         <div class="card-head" style="margin-top:16px"><h2>Your hardware</h2><span class="pill">Support status</span></div>
         <div class="rgb-devices">
           <div class="rgb-device">
-            <span class="meta"><strong>GIGABYTE B850 AORUS ELITE WIFI7 ICE</strong><small>Motherboard lighting controller · Native HID</small><span id="nativeMotherboardDetail" class="zones">Not scanned yet.</span></span>
+            <span class="meta"><strong>GIGABYTE B850 AORUS ELITE WIFI7 ICE</strong><small>IT5711 5V ARGB header controller · Native HID</small><span id="nativeMotherboardDetail" class="zones">Not scanned yet.</span></span>
             <span id="nativeMotherboardPill" class="pill">Not checked</span>
           </div>
           <div class="rgb-device">
@@ -68,12 +68,12 @@
           </div>
         </div>
         <div class="rotation-card rgb-status-off" id="nativeOutputCard" style="margin-top:16px">
-          <div class="rotation-top"><span class="rotation-dot"></span><strong class="rotation-title">Native motherboard color sync</strong><span id="nativeOutputPill" class="pill">Off</span></div>
+          <div class="rotation-top"><span class="rotation-dot"></span><strong class="rotation-title">5V ARGB header color sync</strong><span id="nativeOutputPill" class="pill">Off</span></div>
           <p id="nativeOutputDetail" class="rotation-detail">Hardware output is off. Preview color analysis alone never changes lighting.</p>
           <p class="note" id="nativeOutputUpdated">No hardware color has been sent.</p>
         </div>
-        <div class="chk"><input type="checkbox" id="nativeRGBSyncOn"><label for="nativeRGBSyncOn">Enable native motherboard ARGB sync</label></div>
-        <p class="note">Choose the motherboard headers that your LEDs are physically connected to. Enter the actual LED count on each selected header. Hardware output stays off until you enable this switch.</p>
+        <div class="chk"><input type="checkbox" id="nativeRGBSyncOn"><label for="nativeRGBSyncOn">Enable 5V ARGB header sync</label></div>
+        <p class="note">This controls external LEDs connected to the selected 5V ARGB headers only. Enter the actual LED count for each selected header. The motherboard's built-in lighting and RAM are not controlled yet. Hardware output stays off until you enable this switch.</p>
         <div class="rgb-device" style="margin-top:10px">
           <span class="meta"><strong>D_LED1 · ARGB V2_1</strong><small>5V 3-pin addressable RGB header</small></span>
           <span class="meta" style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="nativeARGB1On"><label for="nativeARGB1On">Use</label><input type="number" id="nativeARGB1Count" min="0" max="256" step="1" value="0" style="width:76px" aria-label="D LED1 LED count"></span>
