@@ -29,7 +29,6 @@ function setup(){
     bindCheck('forceRes',()=>c().forceRes,v=>c().forceRes=v),
     bindCheck('rgbAnalyzeOn',()=>c().rgb.enabled,v=>c().rgb.enabled=v),
     bindRange('rgbUpdateMs',()=>c().rgb.updateMs,v=>c().rgb.updateMs=v),
-    bindCheck('nativeRGBSyncOn',()=>c().rgb.nativeEnabled,v=>c().rgb.nativeEnabled=v),
   ];
   const nativeHeader=id=>{
     if(!Array.isArray(c().rgb.nativeHeaders))c().rgb.nativeHeaders=[];
@@ -37,18 +36,54 @@ function setup(){
     if(!h){h={id,enabled:false,ledCount:0};c().rgb.nativeHeaders.push(h)}
     return h;
   };
+  const nativeSyncToggle=$('#nativeRGBSyncOn');
+  const nativeARGBGuidance=$('#nativeARGBGuidance');
+  const nativeHeaders=()=>Array.isArray(c().rgb.nativeHeaders)?c().rgb.nativeHeaders:[];
+  const validNativeSetup=()=>{
+    const selected=nativeHeaders().filter(h=>h.enabled);
+    return selected.length>0&&selected.every(h=>Number.isInteger(+h.ledCount)&&+h.ledCount>=1&&+h.ledCount<=256);
+  };
+  nativeSyncToggle.addEventListener('change',()=>{
+    if(nativeSyncToggle.checked&&!validNativeSetup()){
+      nativeSyncToggle.checked=false;
+      c().rgb.nativeEnabled=false;
+      save();
+      toast('Choose an ARGB header and enter its actual LED count (1–256) before enabling sync.');
+      return;
+    }
+    c().rgb.nativeEnabled=nativeSyncToggle.checked;
+    save();
+  });
+  const updateNativeARGBGuidance=()=>{
+    if(c().rgb.nativeEnabled&&!validNativeSetup()){
+      c().rgb.nativeEnabled=false;
+      save();
+    }
+    nativeSyncToggle.checked=!!c().rgb.nativeEnabled;
+    const selected=nativeHeaders().filter(h=>h.enabled);
+    const invalid=selected.filter(h=>!Number.isInteger(+h.ledCount)||+h.ledCount<1||+h.ledCount>256);
+    if(!selected.length){
+      nativeARGBGuidance.textContent='D_LED2 is your identified AIO header. Select D_LED2 only, then enter the actual LED count. Hardware sync stays off until setup is complete.';
+    }else if(invalid.length){
+      nativeARGBGuidance.textContent='Header selected, but LED count is missing or invalid. Count the LEDs in the connected chain and enter a value from 1 to 256. Hardware sync is blocked.';
+    }else{
+      nativeARGBGuidance.textContent='Header configuration is complete. Confirm that only D_LED2 is selected before enabling hardware sync.';
+    }
+  };
+  painters.push(updateNativeARGBGuidance);
   for(const [key,onId,countId] of [
     ['argb1','nativeARGB1On','nativeARGB1Count'],
     ['argb2','nativeARGB2On','nativeARGB2Count'],
     ['argb3','nativeARGB3On','nativeARGB3Count']
   ]){
     const on=$('#'+onId), count=$('#'+countId);
-    on.addEventListener('change',()=>{nativeHeader(key).enabled=on.checked;save()});
+    on.addEventListener('change',()=>{nativeHeader(key).enabled=on.checked;save();updateNativeARGBGuidance()});
     count.addEventListener('change',()=>{
       const value=Number.parseInt(count.value,10);
       nativeHeader(key).ledCount=Number.isFinite(value)?Math.max(0,Math.min(256,value)):0;
       count.value=nativeHeader(key).ledCount;
       save();
+      updateNativeARGBGuidance();
     });
     painters.push(()=>{
       const h=nativeHeader(key);
