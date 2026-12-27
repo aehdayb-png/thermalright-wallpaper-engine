@@ -24,7 +24,7 @@ import (
 	"lcdlite/internal/usb"
 )
 
-const Version = "0.9.10"
+const Version = "0.9.11"
 
 // Status is what the UI shows.
 type Status struct {
@@ -828,8 +828,11 @@ func (e *Engine) scheduleLoop() {
 			}
 			e.lastSwap.Store(time.Now().UnixNano())
 			if next != cfg.Active {
-				_ = e.Cfg.Update(func(c *config.Config) { c.Active = next })
-				e.Reload()
+				if err := e.Cfg.Update(func(c *config.Config) { c.Active = next }); err != nil {
+					Logf("playlist rotation could not persist next wallpaper %q: %v", next, err)
+				} else {
+					e.Reload()
+				}
 			}
 		}
 	}

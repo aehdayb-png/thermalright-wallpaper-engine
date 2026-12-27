@@ -236,12 +236,7 @@ func merge(d, c Config) Config {
 func (s *Store) Get() Config {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	c := s.c
-	c.Widgets = append([]Widget(nil), s.c.Widgets...)
-	c.Playlist.IDs = append([]string{}, s.c.Playlist.IDs...)
-	c.RGB.Selected = append([]string{}, s.c.RGB.Selected...)
-	c.RGB.NativeHeaders = append([]NativeRGBHeader(nil), s.c.RGB.NativeHeaders...)
-	return c
+	return cloneConfig(s.c)
 }
 
 // GetRGB returns only RGB settings so the optional worker avoids copying
@@ -255,15 +250,39 @@ func (s *Store) GetRGB() RGBSync {
 	return rgb
 }
 
-// Update applies fn and persists.
+// Update applies fn to an isolated copy and only publishes it in memory after
+// the atomic disk write succeeds. Failed persistence must not leave the running
+// process using settings that will disappear on restart.
 func (s *Store) Update(fn func(*Config)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	fn(&s.c)
-	s.c = merge(Default(), s.c)
-	// Keep the lock through persistence so concurrent updates cannot race
-	// while replacing the same config file.
-	return s.saveLocked()
+
+	next := cloneConfig(s.c)
+	fn(&next)
+	next = merge(Default(), next)
+	if err := writeConfig(s.path, next); err != nil {
+		return err
+	}
+	s.c = next
+	return nil
+}
+
+func cloneConfig(c Config) Config {
+	// Preserve nil versus explicitly empty slices. An empty Widgets slice
+	// intentionally means "show no widgets" and must not become nil (defaults).
+	if c.Widgets != nil {
+		c.Widgets = append([]Widget{}, c.Widgets...)
+	}
+	if c.Playlist.IDs != nil {
+		c.Playlist.IDs = append([]string{}, c.Playlist.IDs...)
+	}
+	if c.RGB.Selected != nil {
+		c.RGB.Selected = append([]string{}, c.RGB.Selected...)
+	}
+	if c.RGB.NativeHeaders != nil {
+		c.RGB.NativeHeaders = append([]NativeRGBHeader{}, c.RGB.NativeHeaders...)
+	}
+	return c
 }
 
 func (s *Store) save() error {
@@ -273,9 +292,13 @@ func (s *Store) save() error {
 }
 
 func (s *Store) saveLocked() error {
-	b, err := json.MarshalIndent(s.c, "", "  ")
+	return writeConfig(s.path, s.c)
+}
+
+func writeConfig(path string, c Config) error {
+	b, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {
 		return err
 	}
-	return persist.Write(s.path, b, 0o600)
+	return persist.Write(path, b, 0o600)
 }

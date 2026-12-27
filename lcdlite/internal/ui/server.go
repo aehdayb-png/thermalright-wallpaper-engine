@@ -294,8 +294,11 @@ func (s *Server) upload(w http.ResponseWriter, r *http.Request) {
 		added = append(added, it)
 	}
 	if len(added) > 0 && s.E.Cfg.Get().Active == "" {
-		_ = s.E.Cfg.Update(func(c *config.Config) { c.Active = added[0].ID })
-		s.E.Reload()
+		if err := s.E.Cfg.Update(func(c *config.Config) { c.Active = added[0].ID }); err != nil {
+			errs = append(errs, fmt.Sprintf("uploaded %q but could not save it as the active wallpaper: %v", added[0].Name, err))
+		} else {
+			s.E.Reload()
+		}
 	}
 	writeJSON(w, map[string]any{"added": added, "errors": errs})
 }
@@ -327,7 +330,10 @@ func (s *Server) active(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unknown wallpaper", 404)
 		return
 	}
-	_ = s.E.Cfg.Update(func(c *config.Config) { c.Active = b.ID })
+	if err := s.E.Cfg.Update(func(c *config.Config) { c.Active = b.ID }); err != nil {
+		http.Error(w, "could not save active wallpaper: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
 	s.E.ResetPlaylistTimer()
 	s.E.Reload()
 	writeJSON(w, map[string]bool{"ok": true})
@@ -338,14 +344,28 @@ func (s *Server) del(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := s.E.Lib.Delete(b.ID); err != nil {
-		http.Error(w, err.Error(), 404)
+
+	// Persist the new active/playlist state before deleting the library item.
+	// This avoids leaving saved config pointing at a file that was removed.
+	items := s.E.Lib.List()
+	remaining := make([]engine.Item, 0, len(items))
+	found := false
+	for _, item := range items {
+		if item.ID == b.ID {
+			found = true
+			continue
+		}
+		remaining = append(remaining, item)
+	}
+	if !found {
+		http.Error(w, "no such wallpaper", http.StatusNotFound)
 		return
 	}
-	remaining := s.E.Lib.List()
-	_ = s.E.Cfg.Update(func(c *config.Config) {
+
+	previous := s.E.Cfg.Get()
+	if err := s.E.Cfg.Update(func(c *config.Config) {
 		wasActive := c.Active == b.ID
-		keep := c.Playlist.IDs[:0]
+		keep := make([]string, 0, len(c.Playlist.IDs))
 		for _, id := range c.Playlist.IDs {
 			if id != b.ID {
 				keep = append(keep, id)
@@ -366,7 +386,25 @@ func (s *Server) del(w http.ResponseWriter, r *http.Request) {
 				c.Active = remaining[0].ID
 			}
 		}
-	})
+	}); err != nil {
+		http.Error(w, "could not save wallpaper deletion state: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	if err := s.E.Lib.Delete(b.ID); err != nil {
+		rollbackErr := s.E.Cfg.Update(func(c *config.Config) {
+			c.Active = previous.Active
+			c.Playlist.IDs = append([]string(nil), previous.Playlist.IDs...)
+		})
+		if rollbackErr != nil {
+			http.Error(w, fmt.Sprintf("delete failed: %v; restoring configuration also failed: %v", err, rollbackErr), http.StatusInternalServerError)
+			return
+		}
+		http.Error(w, "could not delete wallpaper: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	s.E.ResetPlaylistTimer()
 	s.E.Reload()
 	writeJSON(w, map[string]bool{"ok": true})
 }
