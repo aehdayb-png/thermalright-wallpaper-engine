@@ -19,14 +19,14 @@ The tested panel displayed correctly with engine rotation set to 180°. The app 
 ## Features
 
 - Native Windows tray app for compatible Thermalright LCD panels.
-- Wallpapers, animated GIFs and video playback.
+- Wallpapers, animated GIFs and video playback. GIF imports are structurally checked against canvas, frame-count and total decoded-frame-pixel budgets before decoding; thumbnails decode only the first frame.
 - Picture fit, zoom, pan, brightness and orientation controls.
 - Clock, date and system-stat widgets.
 - Automatic playlists and night dimming.
 - Live browser preview that streams each rendered frame instead of polling once per second.
 - Independent media frame timing and USB sending, with stale-frame dropping instead of playback backlog.
 - Sequence playback reuses JPEG buffers to reduce per-frame allocation and garbage-collection pressure.
-- GIF frame delays preserve 10 ms timing increments; zero-delay frames use a 100 ms fallback.
+- GIF frame delays preserve 10 ms timing increments; zero-delay frames use a 100 ms fallback. GIF structure is preflighted before full decode, with bounds on canvas size, frame count and cumulative decoded frame pixels.
 - Diagnostics distinguish new media frames, keep-alive writes, average USB write time, and queue replacements.
 - Wallpaper library search and rename controls.
 - GIF color grading is sampled from up to eight representative frames when the animation is built, weighted by display duration, then cached as one stable palette. Samples are grouped in perceptual OKLab hue families, near-black pixels are ignored, and the winning family is averaged for the LED color. RGB lighting does not decode or follow every playing GIF frame.
