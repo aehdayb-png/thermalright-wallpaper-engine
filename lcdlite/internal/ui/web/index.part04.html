@@ -115,7 +115,7 @@ $('#file').onchange=e=>{upload(e.target.files);e.target.value=''};
 
 async function refresh(){
   S=await api('/api/state');
-  if(!nativeScanAttempted&&!S.status?.nativeRGBActive){
+  if(!nativeScanAttempted&&!S.status?.nativeRGBActive&&!S.config?.rgb?.nativeEnabled){
     nativeScanAttempted=true;
     try{
       await api('/api/rgb/scan',{});
