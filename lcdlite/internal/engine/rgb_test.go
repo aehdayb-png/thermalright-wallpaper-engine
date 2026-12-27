@@ -500,3 +500,26 @@ func TestNativeRGBDiscoveryRefreshPreservesControllerCalibration(t *testing.T) {
 		t.Fatal("controller calibration should be cleared after the controller disappears")
 	}
 }
+
+
+func TestNativeRGBDiscoveryRequired(t *testing.T) {
+	tests := []struct {
+		name           string
+		nativeEnabled  bool
+		restorePending bool
+		want           bool
+	}{
+		{name: "disabled with no interrupted session", want: false},
+		{name: "enabled session", nativeEnabled: true, want: true},
+		{name: "interrupted session still needs restore", restorePending: true, want: true},
+		{name: "enabled session with pending restore", nativeEnabled: true, restorePending: true, want: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := nativeRGBDiscoveryRequired(tc.nativeEnabled, tc.restorePending); got != tc.want {
+				t.Fatalf("nativeRGBDiscoveryRequired(%v, %v) = %v, want %v",
+					tc.nativeEnabled, tc.restorePending, got, tc.want)
+			}
+		})
+	}
+}
