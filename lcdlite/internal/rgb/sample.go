@@ -68,6 +68,7 @@ func SampleJPEG(data []byte) (uint8, uint8, uint8, error) {
 // or a large near-black background from deciding the lighting color.
 type PaletteSampler struct {
 	buckets map[uint16]*paletteBucket
+	dark    paletteBucket
 }
 
 type paletteBucket struct {
@@ -113,6 +114,10 @@ func (s *PaletteSampler) Add(im image.Image) {
 			r, g, b := float64(r16)/65535, float64(g16)/65535, float64(b16)/65535
 			lab := srgbToOKLab(r, g, b)
 			if lab[0] < minPaletteLightness {
+				s.dark.count++
+				s.dark.l += lab[0]
+				s.dark.a += lab[1]
+				s.dark.b += lab[2]
 				continue
 			}
 
@@ -148,18 +153,47 @@ func (s *PaletteSampler) Add(im image.Image) {
 // RGB value is converted from OKLab back to sRGB for the hardware controller.
 func (s *PaletteSampler) Color() ([3]uint8, bool) {
 	var out [3]uint8
-	if s == nil || len(s.buckets) == 0 {
+	if s == nil {
 		return out, false
 	}
-	var best *paletteBucket
-	var bestKey uint16
-	for key, bucket := range s.buckets {
-		if best == nil || bucket.count > best.count ||
-			(bucket.count == best.count && key < bestKey) {
-			best, bestKey = bucket, key
+	if len(s.buckets) == 0 {
+		// An all-dark animation still has a stable, meaningful lighting
+		// result: black. Do not fall back to tracking its individual frames.
+		return out, s.dark.count > 0
+	}
+
+	// Neutral pixels get their own family. Otherwise score each hue sector
+	// together with its immediate neighbors. The circular window prevents
+	// nearly identical hues on opposite sides of a bin boundary from being
+	// treated as unrelated colors (including the red hue wrap-around).
+	const neutralKey = neutralPaletteKey
+	neutral := s.buckets[neutralKey]
+	bestCenter := -1
+	bestCount := 0
+	var best paletteBucket
+	for center := 0; center < paletteHueBins; center++ {
+		var candidate paletteBucket
+		for offset := -1; offset <= 1; offset++ {
+			index := (center + offset + paletteHueBins) % paletteHueBins
+			bucket := s.buckets[uint16(index)]
+			if bucket == nil {
+				continue
+			}
+			candidate.count += bucket.count
+			candidate.l += bucket.l
+			candidate.a += bucket.a
+			candidate.b += bucket.b
+		}
+		if candidate.count > bestCount {
+			bestCenter = center
+			bestCount = candidate.count
+			best = candidate
 		}
 	}
-	if best == nil || best.count == 0 {
+
+	if neutral != nil && neutral.count >= bestCount {
+		best = *neutral
+	} else if bestCenter < 0 || best.count == 0 {
 		return out, false
 	}
 	n := float64(best.count)
