@@ -505,3 +505,35 @@ func TestGIFPaletteFrameMaskIsBoundedAndStable(t *testing.T) {
 		}
 	}
 }
+
+func TestEngineReadsPaletteFromActiveGIFSource(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "active.gif")
+	if err := os.WriteFile(path, testGIF(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	item := &Item{ID: "active-palette", Name: "active.gif", Kind: "gif"}
+	source, err := buildGIF(context.Background(), Params{
+		W: 160, H: 90, Brightness: 100, Item: item, Path: path,
+		Mtime: info.ModTime().UnixNano(), FileSize: info.Size(),
+		CacheDir: filepath.Join(dir, "cache"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer source.Close()
+
+	e := New(nil, nil, dir)
+	e.src = source
+	color, ok := e.currentGIFPalette()
+	if !ok {
+		t.Fatal("active GIF palette was not exposed to the engine")
+	}
+	if color == ([3]uint8{}) {
+		t.Fatal("unexpected zero palette color")
+	}
+}
