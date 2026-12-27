@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"bytes"
 	"errors"
 	"strings"
@@ -432,5 +433,75 @@ func TestFindFFmpegRetriesAfterItIsInstalled(t *testing.T) {
 	}
 	if got := FindFFmpeg(); got != path {
 		t.Fatalf("FindFFmpeg after install = %q, want %q", got, path)
+	}
+}
+
+func TestGIFBuildCachesWholeAnimationPalette(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "palette.gif")
+	if err := os.WriteFile(path, testGIF(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	item := &Item{ID: "palette-test", Name: "palette.gif", Kind: "gif"}
+	params := Params{
+		W: 160, H: 90, Brightness: 100,
+		Item: item, Path: path, Mtime: info.ModTime().UnixNano(),
+		FileSize: info.Size(), CacheDir: filepath.Join(dir, "cache"),
+	}
+
+	first, err := buildGIF(context.Background(), params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstProfile, ok := first.(interface{ PaletteColor() ([3]uint8, bool) })
+	if !ok {
+		first.Close()
+		t.Fatal("GIF source does not expose its cached palette")
+	}
+	firstColor, ok := firstProfile.PaletteColor()
+	if !ok {
+		first.Close()
+		t.Fatal("GIF build did not compute a palette color")
+	}
+	first.Close()
+
+	// Reopening the cached sequence must reuse exactly the same palette
+	// without decoding the GIF or re-sampling its playing frames.
+	cached, err := buildGIF(context.Background(), params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cached.Close()
+	cachedProfile, ok := cached.(interface{ PaletteColor() ([3]uint8, bool) })
+	if !ok {
+		t.Fatal("cached GIF source does not expose its palette")
+	}
+	cachedColor, ok := cachedProfile.PaletteColor()
+	if !ok || cachedColor != firstColor {
+		t.Fatalf("cached GIF palette=%v valid=%v, want %v", cachedColor, ok, firstColor)
+	}
+}
+
+func TestGIFPaletteFrameMaskIsBoundedAndStable(t *testing.T) {
+	mask := gifPaletteFrameMask(nil, 120, 8)
+	count := 0
+	for _, selected := range mask {
+		if selected {
+			count++
+		}
+	}
+	if count == 0 || count > 8 {
+		t.Fatalf("selected %d frames, want 1..8", count)
+	}
+
+	all := gifPaletteFrameMask([]int{1, 1, 1, 1}, 4, 8)
+	for i, selected := range all {
+		if !selected {
+			t.Fatalf("short GIF did not include frame %d", i)
+		}
 	}
 }
