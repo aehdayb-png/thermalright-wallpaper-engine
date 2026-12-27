@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"bytes"
 	"errors"
 	"strings"
@@ -432,5 +433,115 @@ func TestFindFFmpegRetriesAfterItIsInstalled(t *testing.T) {
 	}
 	if got := FindFFmpeg(); got != path {
 		t.Fatalf("FindFFmpeg after install = %q, want %q", got, path)
+	}
+}
+
+func TestGIFBuildCachesWholeAnimationPalette(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "palette.gif")
+	if err := os.WriteFile(path, testGIF(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	item := &Item{ID: "palette-test", Name: "palette.gif", Kind: "gif"}
+	params := Params{
+		W: 160, H: 90, Brightness: 100,
+		Item: item, Path: path, Mtime: info.ModTime().UnixNano(),
+		FileSize: info.Size(), CacheDir: filepath.Join(dir, "cache"),
+	}
+
+	first, err := buildGIF(context.Background(), params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstProfile, ok := first.(interface{ PaletteColor() ([3]uint8, bool) })
+	if !ok {
+		first.Close()
+		t.Fatal("GIF source does not expose its cached palette")
+	}
+	firstColor, ok := firstProfile.PaletteColor()
+	if !ok {
+		first.Close()
+		t.Fatal("GIF build did not compute a palette color")
+	}
+	first.Close()
+
+	// Reopening the cached sequence must reuse exactly the same palette
+	// without decoding the GIF or re-sampling its playing frames.
+	cached, err := buildGIF(context.Background(), params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cached.Close()
+	cachedProfile, ok := cached.(interface{ PaletteColor() ([3]uint8, bool) })
+	if !ok {
+		t.Fatal("cached GIF source does not expose its palette")
+	}
+	cachedColor, ok := cachedProfile.PaletteColor()
+	if !ok || cachedColor != firstColor {
+		t.Fatalf("cached GIF palette=%v valid=%v, want %v", cachedColor, ok, firstColor)
+	}
+}
+
+func TestGIFPaletteFrameWeightsAreBoundedAndTimeWeighted(t *testing.T) {
+	weights := gifPaletteFrameWeights(nil, 120, 8)
+	samples, selectedFrames := 0, 0
+	for _, weight := range weights {
+		samples += weight
+		if weight > 0 {
+			selectedFrames++
+		}
+	}
+	if samples != 8 || selectedFrames > 8 {
+		t.Fatalf("sample weights total=%d across %d frames; want 8 total samples and at most 8 frames", samples, selectedFrames)
+	}
+
+	all := gifPaletteFrameWeights([]int{1, 1, 1, 1}, 4, 8)
+	for i, weight := range all {
+		if weight != 1 {
+			t.Fatalf("short GIF frame %d has sample weight %d, want 1", i, weight)
+		}
+	}
+
+	// Most of this animation's running time belongs to frame 4, so evenly
+	// spaced time samples should give that frame most of the palette weight.
+	longFrame := gifPaletteFrameWeights([]int{1, 1, 1, 100, 1, 1}, 6, 6)
+	if longFrame[3] <= 1 {
+		t.Fatalf("long-lived frame received too little palette weight: %v", longFrame)
+	}
+}
+
+func TestEngineReadsPaletteFromActiveGIFSource(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "active.gif")
+	if err := os.WriteFile(path, testGIF(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	item := &Item{ID: "active-palette", Name: "active.gif", Kind: "gif"}
+	source, err := buildGIF(context.Background(), Params{
+		W: 160, H: 90, Brightness: 100, Item: item, Path: path,
+		Mtime: info.ModTime().UnixNano(), FileSize: info.Size(),
+		CacheDir: filepath.Join(dir, "cache"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer source.Close()
+
+	e := New(nil, nil, dir)
+	e.src = source
+	color, ok := e.currentGIFPalette()
+	if !ok {
+		t.Fatal("active GIF palette was not exposed to the engine")
+	}
+	if color == ([3]uint8{}) {
+		t.Fatal("unexpected zero palette color")
 	}
 }

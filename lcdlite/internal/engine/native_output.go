@@ -291,7 +291,12 @@ func (e *Engine) rgbHardwareLoop() {
 		}
 
 		interval := time.Duration(settings.UpdateMs) * time.Millisecond
-		if interval < 500*time.Millisecond {
+		if _, hasGIFPalette := e.currentGIFPalette(); hasGIFPalette {
+			// A GIF palette is computed once at source-build time. Apply it on
+			// the next hardware tick instead of waiting for the legacy sampler
+			// interval; no frame-by-frame update stream is needed.
+			interval = 250 * time.Millisecond
+		} else if interval < 500*time.Millisecond {
 			interval = 500 * time.Millisecond
 		}
 		if active && colorHex(color) == lastColor && signature == lastSignature {

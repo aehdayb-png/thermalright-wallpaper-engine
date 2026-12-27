@@ -239,6 +239,7 @@ func (e *Engine) rgbColorLoop() {
 			if wasEnabled {
 				e.mu.Lock()
 				e.st.RGBSampling = false
+				e.st.RGBPalette = false
 				e.st.RGBColor = ""
 				e.st.RGBLastError = ""
 				e.mu.Unlock()
@@ -250,12 +251,33 @@ func (e *Engine) rgbColorLoop() {
 			continue
 		}
 
-		if !wasEnabled {
+		// GIFs use one cached palette computed while the sequence is built.
+		// Do not decode JPEG previews or follow animation frames for RGB output.
+		if palette, ok := e.currentGIFPalette(); ok {
 			e.mu.Lock()
-			e.st.RGBSampling = true
+			e.st.RGBColor = rgb.ColorHex(palette)
+			e.st.RGBSampling = false
+			e.st.RGBPalette = true
 			e.st.RGBLastError = ""
 			e.mu.Unlock()
 			wasEnabled = true
+			initialized = false
+			lastVersion = 0
+			lastSampleAt = time.Time{}
+			continue
+		}
+
+		if !wasEnabled {
+			e.mu.Lock()
+			e.st.RGBSampling = true
+			e.st.RGBPalette = false
+			e.st.RGBLastError = ""
+			e.mu.Unlock()
+			wasEnabled = true
+		} else {
+			e.mu.Lock()
+			e.st.RGBPalette = false
+			e.mu.Unlock()
 		}
 
 		jpegFrame, version := e.PreviewFrame()

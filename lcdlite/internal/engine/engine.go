@@ -24,7 +24,7 @@ import (
 	"lcdlite/internal/usb"
 )
 
-const Version = "0.9.6"
+const Version = "0.9.7"
 
 // Status is what the UI shows.
 type Status struct {
@@ -60,6 +60,7 @@ type Status struct {
 	RGBLastError string `json:"rgbLastError"`
 	RGBColor string `json:"rgbColor"`
 	RGBSampling bool `json:"rgbSampling"`
+	RGBPalette bool `json:"rgbPalette"`
 	RGBDevices []rgb.Device `json:"rgbDevices"`
 	NativeRGBScanned bool `json:"nativeRGBScanned"`
 	NativeRGBLastError string `json:"nativeRGBLastError"`
@@ -243,6 +244,20 @@ func (e *Engine) Status() Status {
 func (e *Engine) Preview() []byte {
 	jpeg, _ := e.PreviewFrame()
 	return jpeg
+}
+
+// currentGIFPalette returns the cached whole-animation color profile when
+// the active source is a GIF. It reads immutable metadata only; it never
+// decodes or samples the currently playing frame.
+func (e *Engine) currentGIFPalette() ([3]uint8, bool) {
+	e.srcMu.RLock()
+	defer e.srcMu.RUnlock()
+	if source, ok := e.src.(interface {
+		PaletteColor() ([3]uint8, bool)
+	}); ok {
+		return source.PaletteColor()
+	}
+	return [3]uint8{}, false
 }
 
 // PreviewFrame returns the latest JPEG and its monotonically increasing version.
@@ -754,6 +769,21 @@ func (e *Engine) buildAndSwap(ctx context.Context, p Params, sig string) {
 	e.srcMu.Unlock()
 	if old != nil {
 		old.Close()
+	}
+	if paletteSource, ok := src.(interface {
+		PaletteColor() ([3]uint8, bool)
+	}); ok {
+		if palette, valid := paletteSource.PaletteColor(); valid {
+			settings := e.Cfg.GetRGB()
+			if settings.Enabled || settings.NativeEnabled {
+				e.mu.Lock()
+				e.st.RGBColor = rgb.ColorHex(palette)
+				e.st.RGBSampling = false
+				e.st.RGBPalette = true
+				e.st.RGBLastError = ""
+				e.mu.Unlock()
+			}
+		}
 	}
 	e.wakeSender()
 }

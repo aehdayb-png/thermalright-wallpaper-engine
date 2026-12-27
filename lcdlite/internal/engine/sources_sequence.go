@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"time"
 	"lcdlite/internal/img"
+	"lcdlite/internal/rgb"
 )
 
 type seqFrame struct {
@@ -21,9 +22,11 @@ type seqFrame struct {
 	DelayMs int   `json:"delay"`
 }
 type seqIndex struct {
-	W      int        `json:"w"`
-	H      int        `json:"h"`
-	Frames []seqFrame `json:"frames"`
+	W              int        `json:"w"`
+	H              int        `json:"h"`
+	Frames         []seqFrame `json:"frames"`
+	PaletteColor   [3]uint8   `json:"paletteColor,omitempty"`
+	HasPaletteColor bool      `json:"hasPaletteColor,omitempty"`
 }
 
 type seqSource struct {
@@ -37,6 +40,15 @@ type seqSource struct {
 func (s *seqSource) Size() (int, int) { return s.idx.W, s.idx.H }
 func (s *seqSource) Kind() string     { return s.kind }
 func (s *seqSource) Close()           { _ = s.f.Close() }
+
+// PaletteColor exposes the one-time GIF color grade to the RGB worker.
+// Video sequences intentionally do not advertise a fixed palette.
+func (s *seqSource) PaletteColor() ([3]uint8, bool) {
+	if s.kind != "gif" || !s.idx.HasPaletteColor {
+		return [3]uint8{}, false
+	}
+	return s.idx.PaletteColor, true
+}
 
 func (s *seqSource) read(fr seqFrame) []byte {
 	if cap(s.buf) < fr.Len {
@@ -141,7 +153,9 @@ func gifFrameDuration(delay int) time.Duration {
 }
 
 func buildGIF(ctx context.Context, p Params) (Source, error) {
-	key := p.cacheKey()
+	// Keep the palette-enabled GIF cache separate from older frame caches that
+	// do not contain a whole-animation color profile.
+	key := p.cacheKey() + "-palette1"
 	if s, ok := openSeq(p.CacheDir, key, "gif"); ok {
 		return s, nil
 	}
@@ -169,6 +183,8 @@ func buildGIF(ctx context.Context, p Params) (Source, error) {
 	lw, lh := p.logical()
 	canvas := image.NewRGBA(image.Rect(0, 0, cw, ch))
 	draw.Draw(canvas, canvas.Bounds(), image.NewUniform(color.Black), image.Point{}, draw.Src)
+	paletteFrameWeights := gifPaletteFrameWeights(g.Delay, len(g.Image), 8)
+	palette := &rgb.PaletteSampler{}
 	sw, err := newSeqWriter(p.CacheDir, key, p.W, p.H)
 	if err != nil {
 		return nil, err
@@ -195,6 +211,9 @@ func buildGIF(ctx context.Context, p Params) (Source, error) {
 			}
 		}
 		base := img.Compose(snap, lw, lh, p.Fit)
+		for sample := 0; sample < paletteFrameWeights[i]; sample++ {
+			palette.Add(base)
+		}
 		jpg, err := finalize(base, p)
 		if err != nil {
 			sw.abort()
@@ -211,6 +230,10 @@ func buildGIF(ctx context.Context, p Params) (Source, error) {
 		}
 		p.progress(fmt.Sprintf("Encoding GIF %d/%d", i+1, len(g.Image)))
 	}
+	if selected, ok := palette.Color(); ok {
+		sw.idx.PaletteColor = selected
+		sw.idx.HasPaletteColor = true
+	}
 	if err := sw.commit(); err != nil {
 		return nil, err
 	}
@@ -219,4 +242,51 @@ func buildGIF(ctx context.Context, p Params) (Source, error) {
 		return nil, errors.New("could not reopen GIF cache")
 	}
 	return s, nil
+}
+
+
+// gifPaletteFrameMask chooses at most maxSamples frames spread evenly across
+// the animation's playback time. It does not depend on frame rate, so a
+// 20 ms frame and a 2 s frame are represented fairly in the overall palette.
+func gifPaletteFrameWeights(delays []int, frameCount, maxSamples int) []int {
+	weights := make([]int, frameCount)
+	if frameCount <= 0 || maxSamples <= 0 {
+		return weights
+	}
+	sampleCount := frameCount
+	if sampleCount > maxSamples {
+		sampleCount = maxSamples
+	}
+	durations := make([]time.Duration, frameCount)
+	var total time.Duration
+	for i := 0; i < frameCount; i++ {
+		delay := 0
+		if i < len(delays) {
+			delay = delays[i]
+		}
+		durations[i] = gifFrameDuration(delay)
+		total += durations[i]
+	}
+	if total <= 0 {
+		for sample := 0; sample < sampleCount; sample++ {
+			index := sample * (frameCount - 1) / max(sampleCount-1, 1)
+			weights[index]++
+		}
+		return weights
+	}
+
+	frameIndex := 0
+	var frameStart time.Duration
+	for sample := 0; sample < sampleCount; sample++ {
+		// Sample the middle of each equal-duration slice of the full loop.
+		// Repeated hits are retained as weights, so a long-lived frame
+		// contributes in proportion to how much of the GIF runtime it occupies.
+		target := total * time.Duration(2*sample+1) / time.Duration(2*sampleCount)
+		for frameIndex < frameCount-1 && target >= frameStart+durations[frameIndex] {
+			frameStart += durations[frameIndex]
+			frameIndex++
+		}
+		weights[frameIndex]++
+	}
+	return weights
 }

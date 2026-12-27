@@ -155,13 +155,15 @@ function renderRGB(){
   const sampled=String(st.rgbColor||'');
   const validColor=/^#[0-9a-f]{6}$/i.test(sampled);
   const sampling=!!st.rgbSampling;
+  const palette=!!st.rgbPalette;
   $('#rgbColorSwatch').style.background=validColor?sampled:'#101722';
   $('#rgbColorHex').textContent=validColor?sampled.toUpperCase():'No color sampled';
-  $('#rgbColorState').textContent=sampling?'Analyzing':(syncEnabled?'Starting':'Off');
-  sampleCard.className='rotation-card '+(sampling?'running':'rgb-status-off');
+  $('#rgbColorState').textContent=palette?'GIF palette':(sampling?'Analyzing':(syncEnabled?'Starting':'Off'));
+  sampleCard.className='rotation-card '+(palette?'rgb-status-live':(sampling?'running':'rgb-status-off'));
   $('#rgbColorDetail').textContent=st.rgbLastError||
-    (sampling?'The app samples the current wallpaper and smooths color changes before sending them to the ARGB outputs.':
-    (syncEnabled?'Waiting for the first wallpaper frame…':'Turn on sync to match your lighting to the current wallpaper.'));
+    (palette?'One representative color was sampled across the GIF. It stays steady while the animation plays.':
+    (sampling?'The app is analyzing the current wallpaper color.':
+    (syncEnabled?'Waiting for the first wallpaper frame…':'Turn on sync to match your lighting to the current wallpaper.')));
 
   const devices=Array.isArray(st.nativeRGBDevices)?st.nativeRGBDevices:[];
   const found=devices.length>0;

@@ -54,3 +54,35 @@ func TestSampleJPEGIsDeterministicForEqualColorRegions(t *testing.T) {
 		}
 	}
 }
+
+func TestPaletteSamplerFindsStableDominantGrade(t *testing.T) {
+	sampler := &PaletteSampler{}
+	for frame := 0; frame < 8; frame++ {
+		im := image.NewRGBA(image.Rect(0, 0, 320, 180))
+		for y := 0; y < 180; y++ {
+			for x := 0; x < 320; x++ {
+				// The broad purple grade covers most of the wallpaper;
+				// a small bright accent should not control the lighting.
+				if x < 288 {
+					im.Set(x, y, color.RGBA{R: 112, G: 46 + uint8(frame%3), B: 174, A: 255})
+				} else {
+					im.Set(x, y, color.RGBA{R: 255, G: 220, B: 20, A: 255})
+				}
+			}
+		}
+		sampler.Add(im)
+	}
+	got, ok := sampler.Color()
+	if !ok {
+		t.Fatal("expected a representative palette color")
+	}
+	if got[0] < 90 || got[0] > 130 || got[1] < 30 || got[1] > 70 || got[2] < 150 || got[2] > 195 {
+		t.Fatalf("palette color %v does not reflect the dominant purple grade", got)
+	}
+}
+
+func TestPaletteSamplerEmptyInput(t *testing.T) {
+	if _, ok := (&PaletteSampler{}).Color(); ok {
+		t.Fatal("empty palette sampler should not return a color")
+	}
+}
