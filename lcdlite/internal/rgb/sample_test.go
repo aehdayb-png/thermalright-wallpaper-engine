@@ -197,7 +197,7 @@ func TestPaletteSamplerMergesAdjacentHueSectors(t *testing.T) {
 	sampler := &PaletteSampler{}
 	for _, shade := range []color.RGBA{
 		{R: 255, G: 0, B: 0, A: 255},
-		{R: 255, G: 48, B: 0, A: 255},
+		{R: 255, G: 100, B: 0, A: 255},
 	} {
 		im := image.NewRGBA(image.Rect(0, 0, 320, 180))
 		for y := 0; y < 180; y++ {
