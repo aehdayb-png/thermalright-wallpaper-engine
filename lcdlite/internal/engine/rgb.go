@@ -182,6 +182,15 @@ func nativeRGBDiscoveryRequired(nativeEnabled, restorePending bool) bool {
 // enabled, it also requests controller information/calibration reports as
 // needed. It never sends LED/effect reports; output remains in its own worker.
 func (e *Engine) rgbLoop() {
+	e.rgbLoopWith(rgb.DiscoverNative, e.ScanNativeRGB)
+}
+
+// rgbLoopWith keeps the discovery worker deterministic in tests by accepting
+// read-only discovery and probe functions.
+func (e *Engine) rgbLoopWith(
+	discover func() ([]rgb.NativeController, error),
+	scan func() error,
+) {
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
 	lastError := ""
@@ -199,9 +208,9 @@ func (e *Engine) rgbLoop() {
 
 		// Discovery shares the controller lock with probes, writes and restores.
 		e.nativeScanMu.Lock()
-		devices, err := discoverNativeSafely(rgb.DiscoverNative)
-		e.nativeScanMu.Unlock()
+		devices, err := discoverNativeSafely(discover)
 		setNativeRGBDiscoveryState(e, devices, err)
+		e.nativeScanMu.Unlock()
 		if err != nil {
 			if err.Error() != lastError {
 				Logf("native RGB discovery: %v", err)
@@ -217,7 +226,7 @@ func (e *Engine) rgbLoop() {
 				e.mu.Unlock()
 				if needsProbe && (lastProbeAt.IsZero() || time.Since(lastProbeAt) >= 4*time.Second) {
 					lastProbeAt = time.Now()
-					if probeErr := e.ScanNativeRGB(); probeErr != nil && probeErr.Error() != lastError {
+					if probeErr := scan(); probeErr != nil && probeErr.Error() != lastError {
 						Logf("native RGB automatic controller probe: %v", probeErr)
 						lastError = probeErr.Error()
 					}
