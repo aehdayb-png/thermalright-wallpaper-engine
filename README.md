@@ -29,7 +29,7 @@ The tested panel displayed correctly with engine rotation set to 180°. The app 
 - GIF frame delays preserve 10 ms timing increments; zero-delay frames use a 100 ms fallback.
 - Diagnostics distinguish new media frames, keep-alive writes, average USB write time, and queue replacements.
 - Wallpaper library search and rename controls.
-- Wallpaper dominant-color analysis, isolated from the LCD frame-send path.
+- GIF color grading is sampled from up to eight representative frames when the animation is built, then cached as one stable palette. RGB lighting does not decode or follow every playing GIF frame.
 - Opt-in wallpaper color sync for all controller-calibrated GIGABYTE IT5711 5V ARGB outputs. The controller is checked automatically; no connector selection or physical LED counting is required.
 - Persists the original IT5711 LED-count baseline before output and attempts recovery after an interrupted session.
 - Sends controller mode/count setup once per session; later wallpaper color updates send color packets only.
@@ -37,12 +37,12 @@ The tested panel displayed correctly with engine rotation set to 180°. The app 
 
 ## Lighting support
 
-Native motherboard output is OFF by default. Turn on one switch to sync the wallpaper color to all controller-calibrated 5V ARGB headers. The app reads the IT5711 controller's calibration automatically and uses its full supported range; users do not select a connector or enter a physical LED count. Any compatible ARGB device attached to those headers follows the wallpaper, including AIO fan lighting. Unused headers have no LEDs to display the data. The IT5711 mode command temporarily takes over effects on those headers. Disabling sync or closing the app normally restores built-in mode and the original controller count settings; the exact previous custom effects cannot be recovered and may need to be reselected in motherboard lighting software. The motherboard's separate built-in lighting zones and Kingston FURY Renegade DDR5 RGB are not controlled by this ARGB-header feature. RAM support requires a separate verified interface; no direct SPD/SMBus writes are made. See [RAM RGB compatibility status](docs/RAM-RGB-COMPATIBILITY.md). Hardware output has passed code/Windows-build checks but still requires physical verification on the user's PC. RGB work runs in a separate worker and does not share the LCD USB sender.
+Native motherboard output is OFF by default. Turn on one switch to sync the wallpaper color to all controller-calibrated 5V ARGB headers. For GIFs, the app samples up to eight frames spread across the full animation duration, caches one representative palette color, and keeps that color steady during playback; a changed GIF palette is sent on the next RGB update instead of tracking individual frames. The app reads the IT5711 controller's calibration automatically and uses its full supported range; users do not select a connector or enter a physical LED count. Any compatible ARGB device attached to those headers follows the wallpaper, including AIO fan lighting. Unused headers have no LEDs to display the data. The IT5711 mode command temporarily takes over effects on those headers. Disabling sync or closing the app normally restores built-in mode and the original controller count settings; the exact previous custom effects cannot be recovered and may need to be reselected in motherboard lighting software. The motherboard's separate built-in lighting zones and Kingston FURY Renegade DDR5 RGB are not controlled by this ARGB-header feature. RAM support requires a separate verified interface; no direct SPD/SMBus writes are made. See [RAM RGB compatibility status](docs/RAM-RGB-COMPATIBILITY.md). Hardware output has passed code/Windows-build checks but still requires physical verification on the user's PC. RGB work runs in a separate worker and does not share the LCD USB sender.
 
 ## Source, builds and releases
 
 The Go source is under `lcdlite/`. GitHub Actions runs the Go test suite and builds the Windows GUI executable on pushes to `main`, release branches and pull requests. A `v*` tag or `release/*` branch publishes the EXE and a SHA-256 checksum.
 
-[Latest release: v0.9.6](https://github.com/aehdayb-png/thermalright-wallpaper-engine/releases/tag/v0.9.6)
+[Latest release: v0.9.7](https://github.com/aehdayb-png/thermalright-wallpaper-engine/releases/tag/v0.9.7)
 
 No local import script or PowerShell command is needed to prepare or build the repository.
