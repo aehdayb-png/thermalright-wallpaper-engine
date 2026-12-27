@@ -27,10 +27,11 @@ func nativeFramesFromConfig(_ config.RGBSync, info rgb.NativeHardwareInfo, color
 		)
 	}
 
-	// No connector selection is needed. Send the wallpaper color to every
-	// supported 5V ARGB output; physically unused headers simply have no LEDs
-	// to display the data. 256 is the controller's supported maximum bucket,
-	// not a guess about how many LEDs are physically attached.
+	// No connector selection is needed. Use every 5V ARGB output for which
+	// the controller supplies valid channel-order calibration. Ports with no
+	// calibration (commonly unused ports) are skipped automatically.
+	// 256 is the controller's maximum supported range, not a physical LED
+	// count supplied or guessed by the user.
 	type mapping struct {
 		header    byte
 		orderSlot int
@@ -44,18 +45,18 @@ func nativeFramesFromConfig(_ config.RGBSync, info rgb.NativeHardwareInfo, color
 
 	frames := make([]rgb.NativeARGBFrame, 0, len(mappings))
 	for _, m := range mappings {
-		if m.orderSlot == 2 && !info.CalibrationAvailable {
-			return nil, fmt.Errorf("controller did not provide color calibration for all ARGB outputs")
-		}
 		order := strings.ToUpper(strings.TrimSpace(info.ARGBColorOrders[m.orderSlot]))
 		if len(order) != 3 || strings.Count(order, "R") != 1 ||
 			strings.Count(order, "G") != 1 || strings.Count(order, "B") != 1 {
-			return nil, fmt.Errorf("%s has no valid RGB channel calibration", m.name)
+			continue
 		}
 		frames = append(frames, rgb.NativeARGBFrame{
 			Header: m.header, LEDCount: rgb.IT5711ARGBMaxLEDs,
 			Color: color, ColorOrder: order,
 		})
+	}
+	if len(frames) == 0 {
+		return nil, fmt.Errorf("the controller did not provide valid color calibration for any 5V ARGB output")
 	}
 	return frames, nil
 }
