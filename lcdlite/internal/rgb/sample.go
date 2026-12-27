@@ -64,7 +64,7 @@ func SampleJPEG(data []byte) (uint8, uint8, uint8, error) {
 // PaletteSampler estimates the wallpaper's overall color grade from a set of
 // representative frames. It groups colors into perceptual OKLab hue families,
 // independent of lightness and saturation, then averages the winning family.
- // This keeps related shades together while preventing one RGB cube bucket
+// This keeps related shades together while preventing one RGB cube bucket
 // or a large near-black background from deciding the lighting color.
 type PaletteSampler struct {
 	buckets map[uint16]*paletteBucket
