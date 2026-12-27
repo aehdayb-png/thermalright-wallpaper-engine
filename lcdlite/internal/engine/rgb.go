@@ -171,17 +171,36 @@ func discoverNativeSafely(discover func() ([]rgb.NativeController, error)) (devi
 	return discover()
 }
 
-// rgbLoop performs periodic HID discovery. When native sync is enabled, it
-// also requests the controller's information/calibration reports if needed.
-// Those queries do not change lighting; LED output remains in its own worker. Failures are isolated from LCD
-// playback and logged only when the error changes.
+// nativeRGBDiscoveryRequired keeps startup passive when lighting sync is off,
+// but continues discovery when sync is enabled or a previous session still
+// needs its saved controller settings restored.
+func nativeRGBDiscoveryRequired(nativeEnabled, restorePending bool) bool {
+	return nativeEnabled || restorePending
+}
+
+// rgbLoop performs periodic read-only HID discovery. When native sync is
+// enabled, it also requests controller information/calibration reports as
+// needed. It never sends LED/effect reports; output remains in its own worker.
 func (e *Engine) rgbLoop() {
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
 	lastError := ""
 	var lastProbeAt time.Time
 	for {
+		settings := e.Cfg.GetRGB()
+		if !nativeRGBDiscoveryRequired(settings.NativeEnabled, settings.NativeRestorePending) {
+			select {
+			case <-e.ctx.Done():
+				return
+			case <-ticker.C:
+				continue
+			}
+		}
+
+		// Discovery shares the controller lock with probes, writes and restores.
+		e.nativeScanMu.Lock()
 		devices, err := discoverNativeSafely(rgb.DiscoverNative)
+		e.nativeScanMu.Unlock()
 		setNativeRGBDiscoveryState(e, devices, err)
 		if err != nil {
 			if err.Error() != lastError {
@@ -192,7 +211,7 @@ func (e *Engine) rgbLoop() {
 			lastError = ""
 			// If sync was enabled before the app closed, restore its read-only
 			// controller probe automatically after restart or reconnection.
-			if e.Cfg.GetRGB().NativeEnabled && len(devices) > 0 {
+			if nativeRGBDiscoveryRequired(settings.NativeEnabled, settings.NativeRestorePending) && len(devices) > 0 {
 				e.mu.Lock()
 				needsProbe := e.st.NativeRGBInfo == nil && !e.st.NativeRGBActive
 				e.mu.Unlock()
