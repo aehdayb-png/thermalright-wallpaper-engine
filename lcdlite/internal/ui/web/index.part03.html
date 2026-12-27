@@ -85,23 +85,7 @@ function setup(){
   }
   const au=$('#auto');au.addEventListener('change',()=>api('/api/autostart',{enabled:au.checked}).catch(e=>{toast(e.message);au.checked=!au.checked}));
   painters.push(()=>au.checked=S.autostart);
-  const scanButton=$('#nativeRGBScan');
-  scanButton.addEventListener('click',async()=>{
-    const original=scanButton.textContent;
-    scanButton.disabled=true;
-    scanButton.textContent='Reading controller…';
-    try{
-      const scanResult=await api('/api/rgb/scan',{});
-      await refresh();
-      toast(scanResult.status?.nativeRGBRecovered?'Recovered previous lighting session':'Controller information read');
-    }catch(e){
-      try{await refresh()}catch(_){}
-      toast(e.message);
-    }finally{
-      scanButton.disabled=false;
-      scanButton.textContent=original;
-    }
-  });
+
 }
 
 function renderHeader(){
