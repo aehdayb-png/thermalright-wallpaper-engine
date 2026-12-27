@@ -178,6 +178,7 @@ func (e *Engine) rgbLoop() {
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
 	lastError := ""
+	var lastProbeAt time.Time
 	for {
 		devices, err := discoverNativeSafely(rgb.DiscoverNative)
 		setNativeRGBDiscoveryState(e, devices, err)
@@ -188,6 +189,20 @@ func (e *Engine) rgbLoop() {
 			lastError = err.Error()
 		} else {
 			lastError = ""
+			// If sync was enabled before the app closed, restore its read-only
+			// controller probe automatically after restart or reconnection.
+			if e.Cfg.GetRGB().NativeEnabled && len(devices) > 0 {
+				e.mu.Lock()
+				needsProbe := e.st.NativeRGBInfo == nil && !e.st.NativeRGBActive
+				e.mu.Unlock()
+				if needsProbe && (lastProbeAt.IsZero() || time.Since(lastProbeAt) >= 4*time.Second) {
+					lastProbeAt = time.Now()
+					if probeErr := e.ScanNativeRGB(); probeErr != nil && probeErr.Error() != lastError {
+						Logf("native RGB automatic controller probe: %v", probeErr)
+						lastError = probeErr.Error()
+					}
+				}
+			}
 		}
 		select {
 		case <-e.ctx.Done():
