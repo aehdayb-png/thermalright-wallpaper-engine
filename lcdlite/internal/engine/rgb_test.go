@@ -460,3 +460,38 @@ func TestNativeOutputReadyBlocksWritesUntilRestoreSucceeds(t *testing.T) {
 		t.Fatal("output must remain blocked if restore callback is unavailable")
 	}
 }
+
+// Periodic HID discovery must not erase the calibration learned by the
+// explicit read-only probe while the same controller remains connected.
+func TestNativeRGBDiscoveryRefreshPreservesControllerCalibration(t *testing.T) {
+	controller := rgb.NativeController{
+		Name: "Gigabyte RGB", VID: rgb.GigabyteRGBVendorID, PID: rgb.GigabyteRGBProductID,
+		UsagePage: rgb.GigabyteRGBUsagePage, Usage: rgb.GigabyteRGBUsage,
+		FeatureReportBytes: 64,
+	}
+	info := &rgb.NativeHardwareInfo{
+		BoardName: supportedNativeBoard, FirmwareVersion: "1.2.3.4",
+		ARGBColorOrders: [4]string{"RGB", "BGR", "GRB", "RGB"},
+		CalibrationAvailable: true,
+	}
+	e := &Engine{st: Status{
+		NativeRGBScanned: true,
+		NativeRGBDevices: []rgb.NativeController{controller},
+		NativeRGBInfo: info,
+	}}
+	setNativeRGBDiscoveryState(e, []rgb.NativeController{controller}, nil)
+	e.mu.Lock()
+	got := e.st.NativeRGBInfo
+	e.mu.Unlock()
+	if got == nil || got.ARGBColorOrders[2] != "GRB" || !got.CalibrationAvailable {
+		t.Fatalf("periodic discovery erased calibration: %+v", got)
+	}
+
+	setNativeRGBDiscoveryState(e, nil, nil)
+	e.mu.Lock()
+	got = e.st.NativeRGBInfo
+	e.mu.Unlock()
+	if got != nil {
+		t.Fatal("controller calibration should be cleared after the controller disappears")
+	}
+}
