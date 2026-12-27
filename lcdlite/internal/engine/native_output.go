@@ -19,7 +19,7 @@ type nativeRGBSnapshot struct {
 	color   string
 }
 
-func nativeFramesFromConfig(settings config.RGBSync, info rgb.NativeHardwareInfo, color [3]uint8) ([]rgb.NativeARGBFrame, error) {
+func nativeFramesFromConfig(_ config.RGBSync, info rgb.NativeHardwareInfo, color [3]uint8) ([]rgb.NativeARGBFrame, error) {
 	if info.ChipID != rgb.GigabyteIT5711ChipID || info.BoardName != supportedNativeBoard {
 		return nil, fmt.Errorf(
 			"native output requires the verified %s IT5711 controller (chip 0x%08X; detected board %q)",
@@ -27,47 +27,35 @@ func nativeFramesFromConfig(settings config.RGBSync, info rgb.NativeHardwareInfo
 		)
 	}
 
+	// No connector selection is needed. Send the wallpaper color to every
+	// supported 5V ARGB output; physically unused headers simply have no LEDs
+	// to display the data. 256 is the controller's supported maximum bucket,
+	// not a guess about how many LEDs are physically attached.
 	type mapping struct {
-		id        string
 		header    byte
 		orderSlot int
+		name      string
 	}
-	mappings := map[string]mapping{
-		"argb1": {id: "argb1", header: rgb.IT5711ARGBHeader1, orderSlot: 0},
-		"argb2": {id: "argb2", header: rgb.IT5711ARGBHeader2, orderSlot: 1},
-		"argb3": {id: "argb3", header: rgb.IT5711ARGBHeader3, orderSlot: 2},
+	mappings := []mapping{
+		{header: rgb.IT5711ARGBHeader1, orderSlot: 0, name: "D_LED1"},
+		{header: rgb.IT5711ARGBHeader2, orderSlot: 1, name: "D_LED2"},
+		{header: rgb.IT5711ARGBHeader3, orderSlot: 2, name: "D_LED3"},
 	}
 
-	frames := make([]rgb.NativeARGBFrame, 0, len(settings.NativeHeaders))
-	seen := make(map[string]bool, len(settings.NativeHeaders))
-	for _, configured := range settings.NativeHeaders {
-		if !configured.Enabled {
-			continue
-		}
-		m, ok := mappings[configured.ID]
-		if !ok {
-			return nil, fmt.Errorf("unsupported ARGB header ID %q", configured.ID)
-		}
-		if seen[configured.ID] {
-			return nil, fmt.Errorf("ARGB header %q is configured more than once", configured.ID)
-		}
-		seen[configured.ID] = true
-		if configured.LEDCount < 1 || configured.LEDCount > rgb.IT5711ARGBMaxLEDs {
-			return nil, fmt.Errorf("%s LED count must be between 1 and %d", configured.ID, rgb.IT5711ARGBMaxLEDs)
-		}
-		if m.orderSlot >= 2 && !info.CalibrationAvailable {
-			return nil, fmt.Errorf("%s requires the controller calibration report", configured.ID)
+	frames := make([]rgb.NativeARGBFrame, 0, len(mappings))
+	for _, m := range mappings {
+		if m.orderSlot == 2 && !info.CalibrationAvailable {
+			return nil, fmt.Errorf("controller did not provide color calibration for all ARGB outputs")
 		}
 		order := strings.ToUpper(strings.TrimSpace(info.ARGBColorOrders[m.orderSlot]))
-		if order == "" || order == "UNKNOWN" || order == "OFF" {
-			return nil, fmt.Errorf("%s has no valid RGB channel calibration", configured.ID)
+		if len(order) != 3 || strings.Count(order, "R") != 1 ||
+			strings.Count(order, "G") != 1 || strings.Count(order, "B") != 1 {
+			return nil, fmt.Errorf("%s has no valid RGB channel calibration", m.name)
 		}
 		frames = append(frames, rgb.NativeARGBFrame{
-			Header: m.header, LEDCount: configured.LEDCount, Color: color, ColorOrder: order,
+			Header: m.header, LEDCount: rgb.IT5711ARGBMaxLEDs,
+			Color: color, ColorOrder: order,
 		})
-	}
-	if len(frames) == 0 {
-		return nil, fmt.Errorf("select at least one ARGB header and enter its actual LED count")
 	}
 	return frames, nil
 }
