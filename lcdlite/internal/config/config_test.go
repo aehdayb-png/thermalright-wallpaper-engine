@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sync"
 	"testing"
 )
@@ -250,5 +251,37 @@ func TestNativeRGBRestoreBaselinePersistsAcrossRestart(t *testing.T) {
 	}
 	if again.GetRGB().NativeRestorePending {
 		t.Fatal("restore-pending marker was not cleared")
+	}
+}
+
+
+func TestUpdateDoesNotPublishWhenPersistenceFails(t *testing.T) {
+	store, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Update(func(c *Config) {
+		c.Playlist.IDs = []string{"existing"}
+		c.RGB.Selected = []string{"board"}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	before := store.Get()
+	originalPath := store.path
+	store.path = filepath.Join(t.TempDir(), "missing-parent", "config.json")
+
+	err = store.Update(func(c *Config) {
+		c.Brightness = 23
+		c.Widgets[0].Text = "must not leak into memory"
+		c.Playlist.IDs = append(c.Playlist.IDs, "new")
+		c.RGB.Selected[0] = "changed"
+	})
+	store.path = originalPath
+
+	if err == nil {
+		t.Fatal("expected persistence failure")
+	}
+	if after := store.Get(); !reflect.DeepEqual(after, before) {
+		t.Fatalf("failed update changed in-memory config: before=%+v after=%+v", before, after)
 	}
 }
