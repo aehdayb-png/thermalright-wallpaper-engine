@@ -195,14 +195,14 @@ func TestNativeFramesFromConfigSkipsPortsWithoutCalibration(t *testing.T) {
 }
 
 
-func TestNativeFramesFromConfigRejectsInvalidOutputCalibration(t *testing.T) {
+func TestNativeFramesFromConfigRejectsWhenNoOutputHasCalibration(t *testing.T) {
 	info := rgb.NativeHardwareInfo{
 		BoardName: supportedNativeBoard, ChipID: rgb.GigabyteIT5711ChipID,
-		ARGBColorOrders: [4]string{"RGB", "UNKNOWN", "GRB", "RGB"},
+		ARGBColorOrders: [4]string{"UNKNOWN", "OFF", "XYZ", "RGB"},
 		CalibrationAvailable: true,
 	}
 	if _, err := nativeFramesFromConfig(config.RGBSync{}, info, [3]uint8{1, 2, 3}); err == nil {
-		t.Fatal("expected invalid output calibration to be rejected before writing")
+		t.Fatal("expected no-valid-calibration error")
 	}
 }
 
