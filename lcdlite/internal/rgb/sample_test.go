@@ -186,7 +186,32 @@ func TestPaletteSamplerReturnsNoColorForAllNearBlackSamples(t *testing.T) {
 	}
 	sampler := &PaletteSampler{}
 	sampler.Add(im)
-	if _, ok := sampler.Color(); ok {
-		t.Fatal("all-near-black wallpaper should not create a misleading palette")
+	got, ok := sampler.Color()
+	if !ok || got != ([3]uint8{}) {
+		t.Fatalf("all-near-black GIF should produce a stable black palette, got %v (valid=%v)", got, ok)
+	}
+}
+
+
+func TestPaletteSamplerMergesAdjacentHueSectors(t *testing.T) {
+	sampler := &PaletteSampler{}
+	for _, shade := range []color.RGBA{
+		{R: 255, G: 0, B: 0, A: 255},
+		{R: 255, G: 48, B: 0, A: 255},
+	} {
+		im := image.NewRGBA(image.Rect(0, 0, 320, 180))
+		for y := 0; y < 180; y++ {
+			for x := 0; x < 320; x++ {
+				im.SetRGBA(x, y, shade)
+			}
+		}
+		sampler.Add(im)
+	}
+	got, ok := sampler.Color()
+	if !ok {
+		t.Fatal("expected a red-orange palette")
+	}
+	if got[0] < 200 || got[1] < 5 || got[1] > 100 || got[2] > 35 {
+		t.Fatalf("adjacent red hues were not combined smoothly: #%02x%02x%02x", got[0], got[1], got[2])
 	}
 }
