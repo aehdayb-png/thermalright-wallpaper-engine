@@ -60,6 +60,7 @@ type Status struct {
 	RGBLastError string `json:"rgbLastError"`
 	RGBColor string `json:"rgbColor"`
 	RGBSampling bool `json:"rgbSampling"`
+	RGBPalette bool `json:"rgbPalette"`
 	RGBDevices []rgb.Device `json:"rgbDevices"`
 	NativeRGBScanned bool `json:"nativeRGBScanned"`
 	NativeRGBLastError string `json:"nativeRGBLastError"`
@@ -243,6 +244,20 @@ func (e *Engine) Status() Status {
 func (e *Engine) Preview() []byte {
 	jpeg, _ := e.PreviewFrame()
 	return jpeg
+}
+
+// currentGIFPalette returns the cached whole-animation color profile when
+// the active source is a GIF. It reads immutable metadata only; it never
+// decodes or samples the currently playing frame.
+func (e *Engine) currentGIFPalette() ([3]uint8, bool) {
+	e.srcMu.RLock()
+	defer e.srcMu.RUnlock()
+	if source, ok := e.src.(interface {
+		PaletteColor() ([3]uint8, bool)
+	}); ok {
+		return source.PaletteColor()
+	}
+	return [3]uint8{}, false
 }
 
 // PreviewFrame returns the latest JPEG and its monotonically increasing version.
