@@ -171,18 +171,46 @@ func discoverNativeSafely(discover func() ([]rgb.NativeController, error)) (devi
 	return discover()
 }
 
-// rgbLoop performs periodic HID discovery. When native sync is enabled, it
-// also requests the controller's information/calibration reports if needed.
-// Those queries do not change lighting; LED output remains in its own worker. Failures are isolated from LCD
-// playback and logged only when the error changes.
+// nativeRGBDiscoveryRequired keeps startup passive when lighting sync is off,
+// but continues discovery when sync is enabled or a previous session still
+// needs its saved controller settings restored.
+func nativeRGBDiscoveryRequired(nativeEnabled, restorePending bool) bool {
+	return nativeEnabled || restorePending
+}
+
+// rgbLoop performs periodic read-only HID discovery. When native sync is
+// enabled, it also requests controller information/calibration reports as
+// needed. It never sends LED/effect reports; output remains in its own worker.
 func (e *Engine) rgbLoop() {
+	e.rgbLoopWith(rgb.DiscoverNative, e.ScanNativeRGB)
+}
+
+// rgbLoopWith keeps the discovery worker deterministic in tests by accepting
+// read-only discovery and probe functions.
+func (e *Engine) rgbLoopWith(
+	discover func() ([]rgb.NativeController, error),
+	scan func() error,
+) {
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
 	lastError := ""
 	var lastProbeAt time.Time
 	for {
-		devices, err := discoverNativeSafely(rgb.DiscoverNative)
+		settings := e.Cfg.GetRGB()
+		if !nativeRGBDiscoveryRequired(settings.NativeEnabled, settings.NativeRestorePending) {
+			select {
+			case <-e.ctx.Done():
+				return
+			case <-ticker.C:
+				continue
+			}
+		}
+
+		// Discovery shares the controller lock with probes, writes and restores.
+		e.nativeScanMu.Lock()
+		devices, err := discoverNativeSafely(discover)
 		setNativeRGBDiscoveryState(e, devices, err)
+		e.nativeScanMu.Unlock()
 		if err != nil {
 			if err.Error() != lastError {
 				Logf("native RGB discovery: %v", err)
@@ -192,13 +220,13 @@ func (e *Engine) rgbLoop() {
 			lastError = ""
 			// If sync was enabled before the app closed, restore its read-only
 			// controller probe automatically after restart or reconnection.
-			if e.Cfg.GetRGB().NativeEnabled && len(devices) > 0 {
+			if nativeRGBDiscoveryRequired(settings.NativeEnabled, settings.NativeRestorePending) && len(devices) > 0 {
 				e.mu.Lock()
 				needsProbe := e.st.NativeRGBInfo == nil && !e.st.NativeRGBActive
 				e.mu.Unlock()
 				if needsProbe && (lastProbeAt.IsZero() || time.Since(lastProbeAt) >= 4*time.Second) {
 					lastProbeAt = time.Now()
-					if probeErr := e.ScanNativeRGB(); probeErr != nil && probeErr.Error() != lastError {
+					if probeErr := scan(); probeErr != nil && probeErr.Error() != lastError {
 						Logf("native RGB automatic controller probe: %v", probeErr)
 						lastError = probeErr.Error()
 					}

@@ -1,9 +1,11 @@
 package engine
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"lcdlite/internal/config"
 
@@ -498,5 +500,106 @@ func TestNativeRGBDiscoveryRefreshPreservesControllerCalibration(t *testing.T) {
 	e.mu.Unlock()
 	if got != nil {
 		t.Fatal("controller calibration should be cleared after the controller disappears")
+	}
+}
+
+
+func TestNativeRGBDiscoveryRequired(t *testing.T) {
+	tests := []struct {
+		name           string
+		nativeEnabled  bool
+		restorePending bool
+		want           bool
+	}{
+		{name: "disabled with no interrupted session", want: false},
+		{name: "enabled session", nativeEnabled: true, want: true},
+		{name: "interrupted session still needs restore", restorePending: true, want: true},
+		{name: "enabled session with pending restore", nativeEnabled: true, restorePending: true, want: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := nativeRGBDiscoveryRequired(tc.nativeEnabled, tc.restorePending); got != tc.want {
+				t.Fatalf("nativeRGBDiscoveryRequired(%v, %v) = %v, want %v",
+					tc.nativeEnabled, tc.restorePending, got, tc.want)
+			}
+		})
+	}
+}
+
+
+func TestNativeRGBDiscoveryLoopStartupStates(t *testing.T) {
+	cases := []struct {
+		name           string
+		nativeEnabled  bool
+		restorePending bool
+		wantDiscovery  bool
+	}{
+		{name: "enabled sync resumes after restart", nativeEnabled: true, wantDiscovery: true},
+		{name: "pending restore runs even with sync disabled", restorePending: true, wantDiscovery: true},
+		{name: "disabled sync stays passive", wantDiscovery: false},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			store, err := config.Open(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := store.Update(func(c *config.Config) {
+				c.RGB.NativeEnabled = tc.nativeEnabled
+				c.RGB.NativeRestorePending = tc.restorePending
+			}); err != nil {
+				t.Fatal(err)
+			}
+
+			ctx, cancel := context.WithCancel(context.Background())
+			e := &Engine{Cfg: store, ctx: ctx}
+			discovered := make(chan struct{}, 1)
+			probed := make(chan struct{}, 1)
+			done := make(chan struct{})
+
+			discover := func() ([]rgb.NativeController, error) {
+				discovered <- struct{}{}
+				return []rgb.NativeController{{Name: "test controller", VID: 0x048D, PID: 0x5711}}, nil
+			}
+			scan := func() error {
+				e.mu.Lock()
+				e.st.NativeRGBInfo = &rgb.NativeHardwareInfo{BoardName: supportedNativeBoard}
+				e.mu.Unlock()
+				probed <- struct{}{}
+				return nil
+			}
+
+			go func() {
+				defer close(done)
+				e.rgbLoopWith(discover, scan)
+			}()
+
+			if tc.wantDiscovery {
+				select {
+				case <-discovered:
+				case <-time.After(time.Second):
+					t.Fatal("discovery did not run for an enabled or recovery-pending session")
+				}
+				select {
+				case <-probed:
+				case <-time.After(time.Second):
+					t.Fatal("controller probe did not run after discovery")
+				}
+			} else {
+				select {
+				case <-discovered:
+					t.Fatal("discovery ran while native sync was disabled and no restore was pending")
+				case <-time.After(50 * time.Millisecond):
+				}
+			}
+
+			cancel()
+			select {
+			case <-done:
+			case <-time.After(time.Second):
+				t.Fatal("discovery loop did not stop after cancellation")
+			}
+		})
 	}
 }
