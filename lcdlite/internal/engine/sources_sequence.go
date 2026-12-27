@@ -163,22 +163,48 @@ func buildGIF(ctx context.Context, p Params) (Source, error) {
 	if err != nil {
 		return nil, err
 	}
-	g, err := gif.DecodeAll(f)
-	f.Close()
-	if err != nil || len(g.Image) == 0 {
-		return nil, fmt.Errorf("cannot decode GIF: %v", err)
+	structure, err := inspectGIF(f)
+	if err != nil {
+		f.Close()
+		return nil, fmt.Errorf("GIF rejected by resource limits: %w", err)
+	}
+	if _, err := f.Seek(0, 0); err != nil {
+		f.Close()
+		return nil, fmt.Errorf("rewind GIF after validation: %w", err)
+	}
+	g, decodeErr := gif.DecodeAll(f)
+	closeErr := f.Close()
+	if decodeErr != nil {
+		return nil, fmt.Errorf("cannot decode GIF: %w", decodeErr)
+	}
+	if closeErr != nil {
+		return nil, fmt.Errorf("close GIF after decoding: %w", closeErr)
+	}
+	if g == nil || len(g.Image) == 0 {
+		return nil, fmt.Errorf("cannot decode GIF: no image frames")
 	}
 	cw, ch := g.Config.Width, g.Config.Height
 	if cw == 0 || ch == 0 {
 		cw, ch = g.Image[0].Bounds().Dx(), g.Image[0].Bounds().Dy()
 	}
-	const maxGIFFrames = 1200
-	const maxGIFCanvasPixels = int64(24_000_000)
-	if len(g.Image) > maxGIFFrames {
-		return nil, fmt.Errorf("GIF has too many frames (%d; limit %d)", len(g.Image), maxGIFFrames)
+	// Keep post-decode checks as defense in depth in case the standard
+	// decoder's interpretation ever differs from the structural preflight.
+	if len(g.Image) > maxGIFFrames || len(g.Image) != structure.Frames {
+		return nil, fmt.Errorf("decoded GIF frame count does not match validated structure")
 	}
-	if int64(cw)*int64(ch) > maxGIFCanvasPixels {
-		return nil, fmt.Errorf("GIF canvas is too large (%dx%d)", cw, ch)
+	if int64(cw)*int64(ch) > maxGIFCanvasPixels || cw != structure.Width || ch != structure.Height {
+		return nil, fmt.Errorf("decoded GIF canvas does not match validated dimensions")
+	}
+	var decodedPixels int64
+	for i, frame := range g.Image {
+		bounds := frame.Bounds()
+		decodedPixels += int64(bounds.Dx()) * int64(bounds.Dy())
+		if bounds.Min.X < 0 || bounds.Min.Y < 0 || bounds.Max.X > cw || bounds.Max.Y > ch {
+			return nil, fmt.Errorf("decoded GIF frame %d extends beyond its canvas", i+1)
+		}
+	}
+	if decodedPixels > maxGIFDecodedFramePixels || decodedPixels != structure.DecodedPixels {
+		return nil, fmt.Errorf("decoded GIF frame data exceeds validated resource limits")
 	}
 	lw, lh := p.logical()
 	canvas := image.NewRGBA(image.Rect(0, 0, cw, ch))
