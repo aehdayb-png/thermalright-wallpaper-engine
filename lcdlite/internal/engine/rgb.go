@@ -8,8 +8,9 @@ import (
 	"lcdlite/internal/rgb"
 )
 
-// ScanNativeRGB performs a single user-requested controller information probe.
-// It is never called from Engine.Start and never sends LED/effect/persistence reports.
+// ScanNativeRGB performs a read-only controller information/calibration probe.
+// It is used when the user enables sync and to resume a previously enabled
+// session after restart or controller reconnection. It never sends LED/effect reports.
 func (e *Engine) ScanNativeRGB() error {
 	e.nativeScanMu.Lock()
 	defer e.nativeScanMu.Unlock()
@@ -120,6 +121,43 @@ func setNativeRGBState(e *Engine, devices []rgb.NativeController, err error) {
 	}
 }
 
+// setNativeRGBDiscoveryState refreshes the periodic device list while keeping
+// a successful read-only controller probe when the same HID device remains
+// present. The probe contains the per-output color calibration required by
+// the writer; dropping it on every discovery poll would interrupt sync.
+func setNativeRGBDiscoveryState(e *Engine, devices []rgb.NativeController, err error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	same := len(devices) == len(e.st.NativeRGBDevices)
+	if same {
+		for i := range devices {
+			a, b := devices[i], e.st.NativeRGBDevices[i]
+			if a.VID != b.VID || a.PID != b.PID || a.UsagePage != b.UsagePage ||
+				a.Usage != b.Usage || a.FeatureReportBytes != b.FeatureReportBytes {
+				same = false
+				break
+			}
+		}
+	}
+	e.st.NativeRGBScanned = true
+	e.st.NativeRGBDevices = devices
+	if err != nil {
+		e.st.NativeRGBInfo = nil
+		e.st.NativeRGBLastError = err.Error()
+		return
+	}
+	if !same {
+		e.st.NativeRGBInfo = nil
+		e.st.NativeRGBRecovered = false
+		e.st.NativeRGBLastError = ""
+	}
+	if len(devices) == 0 {
+		e.st.NativeRGBInfo = nil
+		e.st.NativeRGBLastError = "No supported Gigabyte IT5711 controller was found."
+	}
+}
+
 // discoverNativeSafely isolates optional HID discovery from the LCD engine.
 // Windows HID enumeration uses low-level system APIs; a panic there must not
 // terminate the entire process (Go exits with code 2 for an unrecovered panic).
@@ -133,17 +171,18 @@ func discoverNativeSafely(discover func() ([]rgb.NativeController, error)) (devi
 	return discover()
 }
 
-// rgbLoop performs read-only native hardware discovery. It never sends a
-// feature report or changes lighting; output remains disabled until the
-// controller protocol has been verified. Failures are isolated from LCD
+// rgbLoop performs periodic HID discovery. When native sync is enabled, it
+// also requests the controller's information/calibration reports if needed.
+// Those queries do not change lighting; LED output remains in its own worker. Failures are isolated from LCD
 // playback and logged only when the error changes.
 func (e *Engine) rgbLoop() {
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
 	lastError := ""
+	var lastProbeAt time.Time
 	for {
 		devices, err := discoverNativeSafely(rgb.DiscoverNative)
-		setNativeRGBState(e, devices, err)
+		setNativeRGBDiscoveryState(e, devices, err)
 		if err != nil {
 			if err.Error() != lastError {
 				Logf("native RGB discovery: %v", err)
@@ -151,6 +190,20 @@ func (e *Engine) rgbLoop() {
 			lastError = err.Error()
 		} else {
 			lastError = ""
+			// If sync was enabled before the app closed, restore its read-only
+			// controller probe automatically after restart or reconnection.
+			if e.Cfg.GetRGB().NativeEnabled && len(devices) > 0 {
+				e.mu.Lock()
+				needsProbe := e.st.NativeRGBInfo == nil && !e.st.NativeRGBActive
+				e.mu.Unlock()
+				if needsProbe && (lastProbeAt.IsZero() || time.Since(lastProbeAt) >= 4*time.Second) {
+					lastProbeAt = time.Now()
+					if probeErr := e.ScanNativeRGB(); probeErr != nil && probeErr.Error() != lastError {
+						Logf("native RGB automatic controller probe: %v", probeErr)
+						lastError = probeErr.Error()
+					}
+				}
+			}
 		}
 		select {
 		case <-e.ctx.Done():

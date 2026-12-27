@@ -136,12 +136,7 @@ func TestScanNativeRGBWithRecordsProbeError(t *testing.T) {
 }
 
 
-func TestNativeFramesFromConfigMapsOnlySupportedARGBHeaders(t *testing.T) {
-	settings := config.RGBSync{NativeHeaders: []config.NativeRGBHeader{
-		{ID: "argb1", Enabled: true, LEDCount: 12},
-		{ID: "argb2", Enabled: false, LEDCount: 30},
-		{ID: "argb3", Enabled: true, LEDCount: 44},
-	}}
+func TestNativeFramesFromConfigAutomaticallyUsesAllARGBOutputs(t *testing.T) {
 	info := rgb.NativeHardwareInfo{
 		BoardName: supportedNativeBoard,
 		ChipID: rgb.GigabyteIT5711ChipID,
@@ -149,59 +144,65 @@ func TestNativeFramesFromConfigMapsOnlySupportedARGBHeaders(t *testing.T) {
 		CalibrationAvailable: true,
 	}
 	color := [3]uint8{0x12, 0x34, 0x56}
+	// Old per-header settings are deliberately ignored. Users should not
+	// need to identify a connector or count physical LEDs.
+	settings := config.RGBSync{}
 	frames, err := nativeFramesFromConfig(settings, info, color)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(frames) != 2 {
-		t.Fatalf("frame count=%d, want 2", len(frames))
+	if len(frames) != 3 {
+		t.Fatalf("frame count=%d, want all 3 supported ARGB outputs", len(frames))
 	}
-	if frames[0].Header != rgb.IT5711ARGBHeader1 || frames[0].LEDCount != 12 || frames[0].ColorOrder != "RGB" {
-		t.Fatalf("unexpected D_LED1 frame: %+v", frames[0])
-	}
-	if frames[1].Header != rgb.IT5711ARGBHeader3 || frames[1].LEDCount != 44 || frames[1].ColorOrder != "GRB" {
-		t.Fatalf("unexpected D_LED3 frame: %+v", frames[1])
-	}
-	if frames[0].Color != color || frames[1].Color != color {
-		t.Fatalf("wallpaper color not propagated: %+v", frames)
-	}
-}
-
-func TestNativeFramesFromConfigRejectsUnsupportedBoard(t *testing.T) {
-	settings := config.RGBSync{NativeHeaders: []config.NativeRGBHeader{
-		{ID: "argb1", Enabled: true, LEDCount: 12},
-	}}
-	info := rgb.NativeHardwareInfo{BoardName: "Unknown board", ChipID: rgb.GigabyteIT5711ChipID, ARGBColorOrders: [4]string{"RGB"}}
-	if _, err := nativeFramesFromConfig(settings, info, [3]uint8{1, 2, 3}); err == nil {
-		t.Fatal("expected unsupported board to be rejected")
-	}
-}
-
-func TestNativeFramesFromConfigRequiresSelectionAndValidCount(t *testing.T) {
-	info := rgb.NativeHardwareInfo{BoardName: supportedNativeBoard, ChipID: rgb.GigabyteIT5711ChipID, ARGBColorOrders: [4]string{"RGB", "BGR", "GRB", "RGB"}, CalibrationAvailable: true}
-	cases := []config.RGBSync{
-		{},
-		{NativeHeaders: []config.NativeRGBHeader{{ID: "argb1", Enabled: true, LEDCount: 0}}},
-		{NativeHeaders: []config.NativeRGBHeader{{ID: "argb1", Enabled: true, LEDCount: 257}}},
-		{NativeHeaders: []config.NativeRGBHeader{{ID: "ram", Enabled: true, LEDCount: 12}}},
-		{NativeHeaders: []config.NativeRGBHeader{{ID: "argb1", Enabled: true, LEDCount: 12}, {ID: "argb1", Enabled: true, LEDCount: 24}}},
-	}
-	for i, settings := range cases {
-		if _, err := nativeFramesFromConfig(settings, info, [3]uint8{1, 2, 3}); err == nil {
-			t.Fatalf("case %d should be rejected", i)
+	wantHeaders := []byte{rgb.IT5711ARGBHeader1, rgb.IT5711ARGBHeader2, rgb.IT5711ARGBHeader3}
+	wantOrders := []string{"RGB", "BGR", "GRB"}
+	for i, frame := range frames {
+		if frame.Header != wantHeaders[i] {
+			t.Fatalf("frame %d header=0x%02X, want 0x%02X", i, frame.Header, wantHeaders[i])
+		}
+		if frame.LEDCount != rgb.IT5711ARGBMaxLEDs {
+			t.Fatalf("frame %d range=%d, want controller maximum %d", i, frame.LEDCount, rgb.IT5711ARGBMaxLEDs)
+		}
+		if frame.ColorOrder != wantOrders[i] {
+			t.Fatalf("frame %d order=%q, want %q", i, frame.ColorOrder, wantOrders[i])
+		}
+		if frame.Color != color {
+			t.Fatalf("frame %d color=%v, want %v", i, frame.Color, color)
 		}
 	}
 }
 
-func TestNativeFramesFromConfigRequiresCalibrationForThirdHeader(t *testing.T) {
-	settings := config.RGBSync{NativeHeaders: []config.NativeRGBHeader{{ID: "argb3", Enabled: true, LEDCount: 20}}}
+func TestNativeFramesFromConfigRejectsUnsupportedBoard(t *testing.T) {
+	info := rgb.NativeHardwareInfo{BoardName: "Unknown board", ChipID: rgb.GigabyteIT5711ChipID}
+	if _, err := nativeFramesFromConfig(config.RGBSync{}, info, [3]uint8{1, 2, 3}); err == nil {
+		t.Fatal("expected unsupported board to be rejected")
+	}
+}
+
+func TestNativeFramesFromConfigSkipsPortsWithoutCalibration(t *testing.T) {
 	info := rgb.NativeHardwareInfo{
 		BoardName: supportedNativeBoard, ChipID: rgb.GigabyteIT5711ChipID,
-		ARGBColorOrders: [4]string{"RGB", "BGR", "GRB", "RGB"},
+		ARGBColorOrders: [4]string{"RGB", "BGR", "UNKNOWN", "RGB"},
 		CalibrationAvailable: false,
 	}
-	if _, err := nativeFramesFromConfig(settings, info, [3]uint8{1, 2, 3}); err == nil {
-		t.Fatal("D_LED3 must require calibration report")
+	frames, err := nativeFramesFromConfig(config.RGBSync{}, info, [3]uint8{1, 2, 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(frames) != 2 || frames[0].Header != rgb.IT5711ARGBHeader1 || frames[1].Header != rgb.IT5711ARGBHeader2 {
+		t.Fatalf("uncalibrated port was not skipped automatically: %+v", frames)
+	}
+}
+
+
+func TestNativeFramesFromConfigRejectsWhenNoOutputHasCalibration(t *testing.T) {
+	info := rgb.NativeHardwareInfo{
+		BoardName: supportedNativeBoard, ChipID: rgb.GigabyteIT5711ChipID,
+		ARGBColorOrders: [4]string{"UNKNOWN", "OFF", "XYZ", "RGB"},
+		CalibrationAvailable: true,
+	}
+	if _, err := nativeFramesFromConfig(config.RGBSync{}, info, [3]uint8{1, 2, 3}); err == nil {
+		t.Fatal("expected no-valid-calibration error")
 	}
 }
 
@@ -462,5 +463,40 @@ func TestNativeOutputReadyBlocksWritesUntilRestoreSucceeds(t *testing.T) {
 	}
 	if nativeOutputReady(true, nil) {
 		t.Fatal("output must remain blocked if restore callback is unavailable")
+	}
+}
+
+// Periodic HID discovery must not erase the calibration learned by the
+// explicit read-only probe while the same controller remains connected.
+func TestNativeRGBDiscoveryRefreshPreservesControllerCalibration(t *testing.T) {
+	controller := rgb.NativeController{
+		Name: "Gigabyte RGB", VID: rgb.GigabyteRGBVendorID, PID: rgb.GigabyteRGBProductID,
+		UsagePage: rgb.GigabyteRGBUsagePage, Usage: rgb.GigabyteRGBUsage,
+		FeatureReportBytes: 64,
+	}
+	info := &rgb.NativeHardwareInfo{
+		BoardName: supportedNativeBoard, FirmwareVersion: "1.2.3.4",
+		ARGBColorOrders: [4]string{"RGB", "BGR", "GRB", "RGB"},
+		CalibrationAvailable: true,
+	}
+	e := &Engine{st: Status{
+		NativeRGBScanned: true,
+		NativeRGBDevices: []rgb.NativeController{controller},
+		NativeRGBInfo: info,
+	}}
+	setNativeRGBDiscoveryState(e, []rgb.NativeController{controller}, nil)
+	e.mu.Lock()
+	got := e.st.NativeRGBInfo
+	e.mu.Unlock()
+	if got == nil || got.ARGBColorOrders[2] != "GRB" || !got.CalibrationAvailable {
+		t.Fatalf("periodic discovery erased calibration: %+v", got)
+	}
+
+	setNativeRGBDiscoveryState(e, nil, nil)
+	e.mu.Lock()
+	got = e.st.NativeRGBInfo
+	e.mu.Unlock()
+	if got != nil {
+		t.Fatal("controller calibration should be cleared after the controller disappears")
 	}
 }

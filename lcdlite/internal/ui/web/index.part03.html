@@ -27,70 +27,54 @@ function setup(){
     bindRange('videoFps',()=>c().videoFps,v=>c().videoFps=v),
     bindRange('videoMaxSec',()=>c().videoMaxSec,v=>c().videoMaxSec=v),
     bindCheck('forceRes',()=>c().forceRes,v=>c().forceRes=v),
-    bindCheck('rgbAnalyzeOn',()=>c().rgb.enabled,v=>c().rgb.enabled=v),
-    bindRange('rgbUpdateMs',()=>c().rgb.updateMs,v=>c().rgb.updateMs=v),
   ];
-  const nativeHeader=id=>{
-    if(!Array.isArray(c().rgb.nativeHeaders))c().rgb.nativeHeaders=[];
-    let h=c().rgb.nativeHeaders.find(x=>x.id===id);
-    if(!h){h={id,enabled:false,ledCount:0};c().rgb.nativeHeaders.push(h)}
-    return h;
-  };
   const nativeSyncToggle=$('#nativeRGBSyncOn');
-  const nativeARGBGuidance=$('#nativeARGBGuidance');
-  const nativeHeaders=()=>Array.isArray(c().rgb.nativeHeaders)?c().rgb.nativeHeaders:[];
-  const validNativeSetup=()=>{
-    const selected=nativeHeaders().filter(h=>h.enabled);
-    return selected.length>0&&selected.every(h=>Number.isInteger(+h.ledCount)&&+h.ledCount>=1&&+h.ledCount<=256);
-  };
-  nativeSyncToggle.addEventListener('change',()=>{
-    if(nativeSyncToggle.checked&&!validNativeSetup()){
-      nativeSyncToggle.checked=false;
+  nativeSyncToggle.addEventListener('change',async()=>{
+    const label=nativeSyncToggle.nextElementSibling;
+    if(!nativeSyncToggle.checked){
       c().rgb.nativeEnabled=false;
-      save();
-      toast('Choose an ARGB header and enter its actual LED count (1–256) before enabling sync.');
+      c().rgb.enabled=false;
+      clearTimeout(saveT);
+      try{
+        await api('/api/config',c());
+        toast('Wallpaper color sync turned off.');
+      }catch(e){
+        nativeSyncToggle.checked=true;
+        c().rgb.nativeEnabled=true;
+        c().rgb.enabled=true;
+        toast(e.message);
+      }
+      paint();
       return;
     }
-    c().rgb.nativeEnabled=nativeSyncToggle.checked;
-    save();
-  });
-  const updateNativeARGBGuidance=()=>{
-    if(c().rgb.nativeEnabled&&!validNativeSetup()){
+
+    nativeSyncToggle.disabled=true;
+    if(label)label.textContent='Finding controller…';
+    try{
+      const scan=await api('/api/rgb/scan',{});
+      const status=scan.status||{};
+      if(!Array.isArray(status.nativeRGBDevices)||status.nativeRGBDevices.length===0||!status.nativeRGBInfo){
+        throw new Error(status.nativeRGBLastError||'A supported motherboard RGB controller was not found.');
+      }
+      c().rgb.nativeEnabled=true;
+      c().rgb.enabled=true;
+      clearTimeout(saveT);
+      await api('/api/config',c());
+      toast('Wallpaper color sync enabled for all supported ARGB outputs.');
+    }catch(e){
       c().rgb.nativeEnabled=false;
-      save();
+      c().rgb.enabled=false;
+      nativeSyncToggle.checked=false;
+      clearTimeout(saveT);
+      try{await api('/api/config',c())}catch(_){}
+      toast(e.message);
+    }finally{
+      nativeSyncToggle.disabled=false;
+      if(label)label.textContent='Match my ARGB lighting to the wallpaper';
+      paint();
     }
-    nativeSyncToggle.checked=!!c().rgb.nativeEnabled;
-    const selected=nativeHeaders().filter(h=>h.enabled);
-    const invalid=selected.filter(h=>!Number.isInteger(+h.ledCount)||+h.ledCount<1||+h.ledCount>256);
-    if(!selected.length){
-      nativeARGBGuidance.textContent='D_LED2 is your identified AIO header. Select D_LED2 only, then enter the actual LED count. Hardware sync stays off until setup is complete.';
-    }else if(invalid.length){
-      nativeARGBGuidance.textContent='Header selected, but LED count is missing or invalid. Count the LEDs in the connected chain and enter a value from 1 to 256. Hardware sync is blocked.';
-    }else{
-      nativeARGBGuidance.textContent='Header configuration is complete. Confirm that only D_LED2 is selected before enabling hardware sync.';
-    }
-  };
-  painters.push(updateNativeARGBGuidance);
-  for(const [key,onId,countId] of [
-    ['argb1','nativeARGB1On','nativeARGB1Count'],
-    ['argb2','nativeARGB2On','nativeARGB2Count'],
-    ['argb3','nativeARGB3On','nativeARGB3Count']
-  ]){
-    const on=$('#'+onId), count=$('#'+countId);
-    on.addEventListener('change',()=>{nativeHeader(key).enabled=on.checked;save();updateNativeARGBGuidance()});
-    count.addEventListener('change',()=>{
-      const value=Number.parseInt(count.value,10);
-      nativeHeader(key).ledCount=Number.isFinite(value)?Math.max(0,Math.min(256,value)):0;
-      count.value=nativeHeader(key).ledCount;
-      save();
-      updateNativeARGBGuidance();
-    });
-    painters.push(()=>{
-      const h=nativeHeader(key);
-      on.checked=!!h.enabled;
-      count.value=Number.isFinite(+h.ledCount)?h.ledCount:0;
-    });
-  }
+  });
+  painters.push(()=>nativeSyncToggle.checked=!!c().rgb.nativeEnabled);
   for(const [id,key] of [['nStart','start'],['nEnd','end']]){
     const el=$('#'+id);el.addEventListener('change',()=>{c().night[key]=el.value;save()});
     painters.push(()=>el.value=c().night[key]);
@@ -101,23 +85,7 @@ function setup(){
   }
   const au=$('#auto');au.addEventListener('change',()=>api('/api/autostart',{enabled:au.checked}).catch(e=>{toast(e.message);au.checked=!au.checked}));
   painters.push(()=>au.checked=S.autostart);
-  const scanButton=$('#nativeRGBScan');
-  scanButton.addEventListener('click',async()=>{
-    const original=scanButton.textContent;
-    scanButton.disabled=true;
-    scanButton.textContent='Reading controller…';
-    try{
-      const scanResult=await api('/api/rgb/scan',{});
-      await refresh();
-      toast(scanResult.status?.nativeRGBRecovered?'Recovered previous lighting session':'Controller information read');
-    }catch(e){
-      try{await refresh()}catch(_){}
-      toast(e.message);
-    }finally{
-      scanButton.disabled=false;
-      scanButton.textContent=original;
-    }
-  });
+
 }
 
 function renderHeader(){
@@ -175,52 +143,55 @@ function renderRGB(){
   const st=S.status||{};
   const outputCard=$('#nativeOutputCard');
   const outputActive=!!st.nativeRGBActive;
-  $('#nativeOutputPill').textContent=st.nativeRGBOutputError?'Error':(outputActive?'Syncing':'Standby');
-  $('#nativeOutputDetail').textContent=st.nativeRGBOutputError||(outputActive?'Sending the wallpaper color to the selected 5V ARGB headers.':'5V ARGB hardware output is off; preview analysis alone cannot change LEDs.');
+  const syncEnabled=!!S.config.rgb.nativeEnabled;
+  $('#nativeOutputPill').textContent=st.nativeRGBOutputError?'Needs attention':(outputActive?'Syncing':(syncEnabled?'Starting':'Off'));
+  $('#nativeOutputDetail').textContent=st.nativeRGBOutputError||
+    (outputActive?'Sending the current wallpaper color to every calibrated 5V ARGB output.':
+    (syncEnabled?'Sync is enabled. Waiting for the first wallpaper color update.':'Lighting sync is off. Your LCD wallpaper continues to work normally.'));
   $('#nativeOutputUpdated').textContent=st.nativeRGBLastUpdate?'Last hardware update: '+new Date(st.nativeRGBLastUpdate).toLocaleTimeString():'No hardware color has been sent.';
-  outputCard.className='rotation-card '+(st.nativeRGBOutputError?'rgb-status-off':(outputActive?'rgb-status-live':'rgb-status-off'));
+  outputCard.className='rotation-card '+(st.nativeRGBOutputError?'rgb-status-error':(outputActive?'rgb-status-live':'rgb-status-off'));
+
   const sampleCard=$('#rgbColorCard');
   const sampled=String(st.rgbColor||'');
   const validColor=/^#[0-9a-f]{6}$/i.test(sampled);
   const sampling=!!st.rgbSampling;
   $('#rgbColorSwatch').style.background=validColor?sampled:'#101722';
   $('#rgbColorHex').textContent=validColor?sampled.toUpperCase():'No color sampled';
-  $('#rgbColorState').textContent=sampling?'Analyzing':'Off';
+  $('#rgbColorState').textContent=sampling?'Analyzing':(syncEnabled?'Starting':'Off');
   sampleCard.className='rotation-card '+(sampling?'running':'rgb-status-off');
-  $('#rgbColorDetail').textContent=st.rgbLastError|| (sampling?(validColor?'Dominant color · sampling every '+(S.config.rgb.updateMs||1200)+' ms':'Waiting for a live preview frame…'):'Color analysis is off. Enable it to preview the wallpaper’s dominant color.');
+  $('#rgbColorDetail').textContent=st.rgbLastError||
+    (sampling?'The app samples the current wallpaper and smooths color changes before sending them to the ARGB outputs.':
+    (syncEnabled?'Waiting for the first wallpaper frame…':'Turn on sync to match your lighting to the current wallpaper.'));
 
   const devices=Array.isArray(st.nativeRGBDevices)?st.nativeRGBDevices:[];
   const found=devices.length>0;
+  const info=st.nativeRGBInfo||null;
   const card=$('#lightingStatusCard');
   if(!st.nativeRGBScanned){
-    $('#nativeLightingTitle').textContent='Controller not scanned';
-    $('#nativeLightingPill').textContent='Not checked';
-    $('#nativeLightingDetail').textContent=st.nativeRGBLastError||'No hardware scan has run. Click the button to read controller information.';
-    $('#nativeMotherboardDetail').textContent='Not scanned yet. No lighting values have been changed.';
-    $('#nativeMotherboardPill').textContent='Not checked';
+    $('#nativeLightingTitle').textContent='Checking motherboard controller';
+    $('#nativeLightingPill').textContent='Checking';
+    $('#nativeLightingDetail').textContent='The app checks the supported lighting controller automatically.';
     card.className='rotation-card rgb-status-off';
     return;
   }
-
-  const info=st.nativeRGBInfo||null;
-  $('#nativeLightingTitle').textContent=found?'Gigabyte controller detected':'No supported controller detected';
-  $('#nativeLightingPill').textContent=found?'Detected':'Not detected';
-  $('#nativeLightingDetail').textContent=st.nativeRGBLastError|| (found?(info?'Controller information read successfully. Output status is shown below.':'Controller found; controller information was not available.'):'No supported Gigabyte IT5711 lighting interface was detected.');
-  if(info){
-    const orders=(info.argbColorOrders||[]).join(' / ');
-    const chip=Number(info.chipId||0).toString(16).toUpperCase().padStart(8,'0');
-    const counts=(info.argbCountCodes||[]).join('/');
-    const product=info.boardName||info.productName||'IT5711 controller';
-    const systemBoard=String(info.systemBoardProduct||'').trim();
-    $('#nativeMotherboardDetail').textContent=product+' · FW '+(info.firmwareVersion||'unknown')+' · chip 0x'+chip+' · ARGB order '+(orders||'unknown')+' · header codes '+(counts||'unknown')+' · calibration '+(info.calibrationAvailable?'read':'unavailable')+(systemBoard?' · Windows board '+systemBoard:' · Windows board identity unavailable');
-  }else{
-    $('#nativeMotherboardDetail').textContent=found?devices.map(d=>(d.name||'Gigabyte HID controller')+' · VID:PID '+Number(d.vid).toString(16).padStart(4,'0').toUpperCase()+':'+Number(d.pid).toString(16).padStart(4,'0').toUpperCase()+' · usage '+Number(d.usagePage).toString(16).toUpperCase()+':'+Number(d.usage).toString(16).toUpperCase()+' · feature report '+d.featureReportBytes+' bytes').join(' | '):'No supported Gigabyte IT5711 lighting interface detected.';
+  if(!found){
+    $('#nativeLightingTitle').textContent='Compatible controller not found';
+    $('#nativeLightingPill').textContent='Not detected';
+    $('#nativeLightingDetail').textContent=st.nativeRGBLastError||'No supported Gigabyte IT5711 lighting controller was detected.';
+    card.className='rotation-card rgb-status-error';
+    return;
   }
-  if(st.nativeRGBRecovered){
-    $('#nativeLightingDetail').textContent='Recovered the previous interrupted sync and restored built-in lighting. '+$('#nativeLightingDetail').textContent;
+  if(!info){
+    $('#nativeLightingTitle').textContent='Controller detected; setup information unavailable';
+    $('#nativeLightingPill').textContent='Needs attention';
+    $('#nativeLightingDetail').textContent=st.nativeRGBLastError||'The controller was found, but its calibration information could not be read.';
+    card.className='rotation-card rgb-status-error';
+    return;
   }
-  $('#nativeMotherboardPill').textContent=found?(info?'Info read':'Detected'):'Not detected';
-  card.className='rotation-card '+(found?'rgb-status-live':'rgb-status-off');
+  $('#nativeLightingTitle').textContent='Motherboard RGB controller ready';
+  $('#nativeLightingPill').textContent='Ready';
+  $('#nativeLightingDetail').textContent=(info.boardName||'Supported Gigabyte controller')+' · Firmware '+(info.firmwareVersion||'unknown')+' · all supported ARGB outputs available.';
+  card.className='rotation-card rgb-status-live';
 }
 
 function renderItems(){
