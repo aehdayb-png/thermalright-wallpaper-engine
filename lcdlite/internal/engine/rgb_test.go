@@ -179,16 +179,21 @@ func TestNativeFramesFromConfigRejectsUnsupportedBoard(t *testing.T) {
 	}
 }
 
-func TestNativeFramesFromConfigRequiresCalibrationForAllOutputs(t *testing.T) {
+func TestNativeFramesFromConfigSkipsPortsWithoutCalibration(t *testing.T) {
 	info := rgb.NativeHardwareInfo{
 		BoardName: supportedNativeBoard, ChipID: rgb.GigabyteIT5711ChipID,
 		ARGBColorOrders: [4]string{"RGB", "BGR", "UNKNOWN", "RGB"},
 		CalibrationAvailable: false,
 	}
-	if _, err := nativeFramesFromConfig(config.RGBSync{}, info, [3]uint8{1, 2, 3}); err == nil {
-		t.Fatal("expected missing third-output calibration to be rejected")
+	frames, err := nativeFramesFromConfig(config.RGBSync{}, info, [3]uint8{1, 2, 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(frames) != 2 || frames[0].Header != rgb.IT5711ARGBHeader1 || frames[1].Header != rgb.IT5711ARGBHeader2 {
+		t.Fatalf("uncalibrated port was not skipped automatically: %+v", frames)
 	}
 }
+
 
 func TestNativeFramesFromConfigRejectsInvalidOutputCalibration(t *testing.T) {
 	info := rgb.NativeHardwareInfo{
