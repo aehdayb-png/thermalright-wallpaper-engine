@@ -486,23 +486,31 @@ func TestGIFBuildCachesWholeAnimationPalette(t *testing.T) {
 	}
 }
 
-func TestGIFPaletteFrameMaskIsBoundedAndStable(t *testing.T) {
-	mask := gifPaletteFrameMask(nil, 120, 8)
-	count := 0
-	for _, selected := range mask {
-		if selected {
-			count++
+func TestGIFPaletteFrameWeightsAreBoundedAndTimeWeighted(t *testing.T) {
+	weights := gifPaletteFrameWeights(nil, 120, 8)
+	samples, selectedFrames := 0, 0
+	for _, weight := range weights {
+		samples += weight
+		if weight > 0 {
+			selectedFrames++
 		}
 	}
-	if count == 0 || count > 8 {
-		t.Fatalf("selected %d frames, want 1..8", count)
+	if samples != 8 || selectedFrames > 8 {
+		t.Fatalf("sample weights total=%d across %d frames; want 8 total samples and at most 8 frames", samples, selectedFrames)
 	}
 
-	all := gifPaletteFrameMask([]int{1, 1, 1, 1}, 4, 8)
-	for i, selected := range all {
-		if !selected {
-			t.Fatalf("short GIF did not include frame %d", i)
+	all := gifPaletteFrameWeights([]int{1, 1, 1, 1}, 4, 8)
+	for i, weight := range all {
+		if weight != 1 {
+			t.Fatalf("short GIF frame %d has sample weight %d, want 1", i, weight)
 		}
+	}
+
+	// Most of this animation's running time belongs to frame 4, so evenly
+	// spaced time samples should give that frame most of the palette weight.
+	longFrame := gifPaletteFrameWeights([]int{1, 1, 1, 100, 1, 1}, 6, 6)
+	if longFrame[3] <= 1 {
+		t.Fatalf("long-lived frame received too little palette weight: %v", longFrame)
 	}
 }
 
