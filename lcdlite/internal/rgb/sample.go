@@ -62,10 +62,10 @@ func SampleJPEG(data []byte) (uint8, uint8, uint8, error) {
 }
 
 // PaletteSampler estimates the wallpaper's overall color grade from a set of
-// representative frames. It groups colors in perceptual OKLab a/b space,
-// independent of lightness, then averages the winning hue family. This keeps
-// broad shade variations together while preventing a single RGB cube bucket
-// from deciding the whole lighting color.
+// representative frames. It groups colors into perceptual OKLab hue families,
+// independent of lightness and saturation, then averages the winning family.
+ // This keeps related shades together while preventing one RGB cube bucket
+// or a large near-black background from deciding the lighting color.
 type PaletteSampler struct {
 	buckets map[uint16]*paletteBucket
 }
@@ -80,9 +80,11 @@ const (
 	// otherwise often dominate cinematic scenes with large black backgrounds.
 	minPaletteLightness = 0.12
 
-	// A 0.05 OKLab chroma-plane bin groups nearby perceptual hues while keeping
-	// clearly different color families separate.
-	paletteChromaBinScale = 20.0
+	// Close to 0.025 OKLab chroma, hue becomes unstable and pixels are treated
+	// as neutral. The chromatic palette is split into 24 perceptual hue sectors.
+	minPaletteChroma = 0.025
+	paletteHueBins    = 24
+	neutralPaletteKey = uint16(0xFFFF)
 )
 
 // Add samples a 32x18 grid from an already fitted wallpaper frame. Samples
@@ -114,21 +116,20 @@ func (s *PaletteSampler) Add(im image.Image) {
 				continue
 			}
 
-			// Quantize only the perceptual chroma axes. Light and dark shades
-			// of the same color family therefore reinforce the same bucket.
-			ai := int(math.Round(lab[1]*paletteChromaBinScale)) + 128
-			bi := int(math.Round(lab[2]*paletteChromaBinScale)) + 128
-			if ai < 0 {
-				ai = 0
-			} else if ai > 255 {
-				ai = 255
+			// Group by perceptual hue, not exact RGB or lightness. This lets
+			// light and dark shades of the same color family reinforce one
+			// another. Neutral pixels share a separate bin.
+			key := neutralPaletteKey
+			if math.Hypot(lab[1], lab[2]) >= minPaletteChroma {
+				hue := math.Atan2(lab[2], lab[1])
+				if hue < 0 {
+					hue += 2 * math.Pi
+				}
+				key = uint16(math.Floor(hue / (2 * math.Pi) * paletteHueBins))
+				if key >= paletteHueBins {
+					key = paletteHueBins - 1
+				}
 			}
-			if bi < 0 {
-				bi = 0
-			} else if bi > 255 {
-				bi = 255
-			}
-			key := uint16(ai)<<8 | uint16(bi)
 			bucket := s.buckets[key]
 			if bucket == nil {
 				bucket = &paletteBucket{}
@@ -142,7 +143,7 @@ func (s *PaletteSampler) Add(im image.Image) {
 	}
 }
 
-// Color returns the average color of the most common perceptual color family.
+// Color returns the average color of the most common perceptual hue family.
 // Ties are broken by key, making the result stable across runs. The returned
 // RGB value is converted from OKLab back to sRGB for the hardware controller.
 func (s *PaletteSampler) Color() ([3]uint8, bool) {
