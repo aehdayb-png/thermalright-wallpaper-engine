@@ -236,12 +236,7 @@ func merge(d, c Config) Config {
 func (s *Store) Get() Config {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	c := s.c
-	c.Widgets = append([]Widget(nil), s.c.Widgets...)
-	c.Playlist.IDs = append([]string{}, s.c.Playlist.IDs...)
-	c.RGB.Selected = append([]string{}, s.c.RGB.Selected...)
-	c.RGB.NativeHeaders = append([]NativeRGBHeader(nil), s.c.RGB.NativeHeaders...)
-	return c
+	return cloneConfig(s.c)
 }
 
 // GetRGB returns only RGB settings so the optional worker avoids copying
@@ -273,10 +268,20 @@ func (s *Store) Update(fn func(*Config)) error {
 }
 
 func cloneConfig(c Config) Config {
-	c.Widgets = append([]Widget(nil), c.Widgets...)
-	c.Playlist.IDs = append([]string(nil), c.Playlist.IDs...)
-	c.RGB.Selected = append([]string(nil), c.RGB.Selected...)
-	c.RGB.NativeHeaders = append([]NativeRGBHeader(nil), c.RGB.NativeHeaders...)
+	// Preserve nil versus explicitly empty slices. An empty Widgets slice
+	// intentionally means "show no widgets" and must not become nil (defaults).
+	if c.Widgets != nil {
+		c.Widgets = append([]Widget{}, c.Widgets...)
+	}
+	if c.Playlist.IDs != nil {
+		c.Playlist.IDs = append([]string{}, c.Playlist.IDs...)
+	}
+	if c.RGB.Selected != nil {
+		c.RGB.Selected = append([]string{}, c.RGB.Selected...)
+	}
+	if c.RGB.NativeHeaders != nil {
+		c.RGB.NativeHeaders = append([]NativeRGBHeader{}, c.RGB.NativeHeaders...)
+	}
 	return c
 }
 
