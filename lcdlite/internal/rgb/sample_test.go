@@ -86,3 +86,132 @@ func TestPaletteSamplerEmptyInput(t *testing.T) {
 		t.Fatal("empty palette sampler should not return a color")
 	}
 }
+
+
+func TestPaletteSamplerIgnoresNearBlackBackground(t *testing.T) {
+	im := image.NewRGBA(image.Rect(0, 0, 320, 180))
+	for y := 0; y < 180; y++ {
+		for x := 0; x < 320; x++ {
+			if x < 288 {
+				im.SetRGBA(x, y, color.RGBA{R: 2, G: 2, B: 4, A: 255})
+			} else {
+				im.SetRGBA(x, y, color.RGBA{R: 28, G: 92, B: 210, A: 255})
+			}
+		}
+	}
+	sampler := &PaletteSampler{}
+	sampler.Add(im)
+	got, ok := sampler.Color()
+	if !ok {
+		t.Fatal("expected visible blue color despite the dark background")
+	}
+	if got[2] < 150 || got[0] > 90 || got[1] > 130 {
+		t.Fatalf("dark background overpowered the blue subject: #%02x%02x%02x", got[0], got[1], got[2])
+	}
+}
+
+func TestPaletteSamplerKeepsNeutralGradeWhenAccentIsSmall(t *testing.T) {
+	im := image.NewRGBA(image.Rect(0, 0, 320, 180))
+	for y := 0; y < 180; y++ {
+		for x := 0; x < 320; x++ {
+			if x < 288 {
+				im.SetRGBA(x, y, color.RGBA{R: 160, G: 160, B: 160, A: 255})
+			} else {
+				im.SetRGBA(x, y, color.RGBA{R: 255, G: 28, B: 18, A: 255})
+			}
+		}
+	}
+	sampler := &PaletteSampler{}
+	sampler.Add(im)
+	got, ok := sampler.Color()
+	if !ok {
+		t.Fatal("expected a neutral palette color")
+	}
+	maxChannel := max(int(got[0]), max(int(got[1]), int(got[2])))
+	minChannel := min(int(got[0]), min(int(got[1]), int(got[2])))
+	if maxChannel-minChannel > 8 {
+		t.Fatalf("small red accent overpowered the neutral overall grade: #%02x%02x%02x", got[0], got[1], got[2])
+	}
+}
+
+func TestPaletteSamplerGroupsShadesByPerceptualHue(t *testing.T) {
+	colors := []color.RGBA{
+		{R: 18, G: 51, B: 102, A: 255},
+		{R: 45, G: 90, B: 160, A: 255},
+		{R: 100, G: 150, B: 220, A: 255},
+	}
+	sampler := &PaletteSampler{}
+	for _, shade := range colors {
+		im := image.NewRGBA(image.Rect(0, 0, 320, 180))
+		for y := 0; y < 180; y++ {
+			for x := 0; x < 320; x++ {
+				im.SetRGBA(x, y, shade)
+			}
+		}
+		sampler.Add(im)
+	}
+	got, ok := sampler.Color()
+	if !ok {
+		t.Fatal("expected a blue palette")
+	}
+	if got[2] <= got[0] || got[2] <= got[1] {
+		t.Fatalf("light/dark blue shades did not combine into a blue palette: #%02x%02x%02x", got[0], got[1], got[2])
+	}
+	if got[2] < 90 || got[2] > 220 {
+		t.Fatalf("unexpected averaged blue lightness: #%02x%02x%02x", got[0], got[1], got[2])
+	}
+}
+
+func TestOKLabRoundTripsPrimaryAndRepresentativeColors(t *testing.T) {
+	cases := [][3]uint8{
+		{255, 0, 0}, {0, 255, 0}, {0, 0, 255},
+		{128, 128, 128}, {13, 127, 127}, {112, 46, 174},
+	}
+	for _, input := range cases {
+		lab := srgbToOKLab(float64(input[0])/255, float64(input[1])/255, float64(input[2])/255)
+		got := oklabToSRGB(lab)
+		for channel := range input {
+			delta := int(got[channel]) - int(input[channel])
+			if delta < -2 || delta > 2 {
+				t.Fatalf("OKLab round trip %v produced %v", input, got)
+			}
+		}
+	}
+}
+
+func TestPaletteSamplerReturnsStableBlackForAllNearBlackSamples(t *testing.T) {
+	im := image.NewRGBA(image.Rect(0, 0, 320, 180))
+	for i := 0; i < len(im.Pix); i += 4 {
+		im.Pix[i+3] = 255
+	}
+	sampler := &PaletteSampler{}
+	sampler.Add(im)
+	got, ok := sampler.Color()
+	if !ok || got != ([3]uint8{}) {
+		t.Fatalf("all-near-black GIF should produce a stable black palette, got %v (valid=%v)", got, ok)
+	}
+}
+
+
+func TestPaletteSamplerMergesAdjacentHueSectors(t *testing.T) {
+	sampler := &PaletteSampler{}
+	for _, shade := range []color.RGBA{
+		{R: 255, G: 0, B: 0, A: 255},
+		{R: 255, G: 100, B: 0, A: 255},
+	} {
+		im := image.NewRGBA(image.Rect(0, 0, 320, 180))
+		for y := 0; y < 180; y++ {
+			for x := 0; x < 320; x++ {
+				im.SetRGBA(x, y, shade)
+			}
+		}
+		sampler.Add(im)
+	}
+	got, ok := sampler.Color()
+	if !ok {
+		t.Fatal("expected a red-orange palette")
+	}
+	if got[0] < 200 || got[1] < 5 || got[1] > 100 || got[2] > 35 {
+		t.Fatalf("adjacent red hues were not combined smoothly: #%02x%02x%02x", got[0], got[1], got[2])
+	}
+}
