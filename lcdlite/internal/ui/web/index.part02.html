@@ -78,6 +78,7 @@
           </div>
         </div>
         <p class="note">This controls addressable 5V ARGB devices connected to the motherboard headers. The motherboard's separate built-in lighting zones and RAM lighting are not part of these header outputs.</p>
+        <p class="note">While sync is on, the app takes over lighting effects on all supported ARGB headers. Turning sync off returns them to motherboard control; custom effects may need to be selected again in your motherboard lighting software. RAM lighting is left untouched.</p>
       </div>
 
       <div class="pane" id="p-set">
@@ -110,7 +111,7 @@ async function api(path,body,raw){
   return r.headers.get('content-type')?.includes('json')?r.json():r.text();
 }
 function save(){clearTimeout(saveT);saveT=setTimeout(()=>api('/api/config',S.config).catch(e=>toast(e.message)),150)}
-const fmt={zoom:v=>(+v).toFixed(2)+'×',offX:v=>(+v).toFixed(2),offY:v=>(+v).toFixed(2),brightness:v=>v+'%',keepaliveMs:v=>v+' ms',videoFps:v=>v+' fps',videoMaxSec:v=>v+' s',rgbUpdateMs:v=>(+v/1000).toFixed(1)+' s',plInt:v=>v>=60?(v/60).toFixed(v%60?1:0)+' min':v+' s',nBr:v=>v+'%'};
+const fmt={zoom:v=>(+v).toFixed(2)+'×',offX:v=>(+v).toFixed(2),offY:v=>(+v).toFixed(2),brightness:v=>v+'%',keepaliveMs:v=>v+' ms',videoFps:v=>v+' fps',videoMaxSec:v=>v+' s',plInt:v=>v>=60?(v/60).toFixed(v%60?1:0)+' min':v+' s',nBr:v=>v+'%'};
 
 function bindRange(id,get,set){
   const el=$('#'+id), out=el.parentElement.querySelector('output');
