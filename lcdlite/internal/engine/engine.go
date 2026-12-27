@@ -24,7 +24,7 @@ import (
 	"lcdlite/internal/usb"
 )
 
-const Version = "0.9.8"
+const Version = "0.9.9"
 
 // Status is what the UI shows.
 type Status struct {
@@ -129,14 +129,15 @@ func (e *Engine) Start() {
 	e.mu.Lock()
 	e.st.Version = Version
 	e.st.Simulated = e.Simulate
-	// Native RGB discovery remains explicitly user-triggered; startup never
-	// opens the motherboard HID controller.
+	// Native RGB discovery idles unless sync is enabled or an interrupted
+	// session still needs its original controller settings restored.
 	e.st.NativeRGBScanned = false
 	e.st.NativeRGBLastError = "Controller has not been scanned. Use the read-only scan button."
 	e.mu.Unlock()
 	go e.deviceLoop()
 	go e.builderLoop()
 	go e.scheduleLoop()
+	go e.rgbLoop()      // read-only discovery/recovery; gated by saved RGB settings
 	go e.rgbColorLoop() // isolated sampler; never touches USB or HID
 	e.nativeOutputDone = make(chan struct{})
 	go func() {
