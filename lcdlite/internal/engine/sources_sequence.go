@@ -154,8 +154,8 @@ func gifFrameDuration(delay int) time.Duration {
 
 func buildGIF(ctx context.Context, p Params) (Source, error) {
 	// Keep the palette-enabled GIF cache separate from older frame caches that
-	// do not contain a whole-animation color profile.
-	key := p.cacheKey() + "-palette1"
+	// do not contain the current perceptual whole-animation color profile.
+	key := p.cacheKey() + "-palette2"
 	if s, ok := openSeq(p.CacheDir, key, "gif"); ok {
 		return s, nil
 	}
