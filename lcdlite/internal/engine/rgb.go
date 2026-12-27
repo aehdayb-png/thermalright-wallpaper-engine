@@ -8,8 +8,9 @@ import (
 	"lcdlite/internal/rgb"
 )
 
-// ScanNativeRGB performs a single user-requested controller information probe.
-// It is never called from Engine.Start and never sends LED/effect/persistence reports.
+// ScanNativeRGB performs a read-only controller information/calibration probe.
+// It is used when the user enables sync and to resume a previously enabled
+// session after restart or controller reconnection. It never sends LED/effect reports.
 func (e *Engine) ScanNativeRGB() error {
 	e.nativeScanMu.Lock()
 	defer e.nativeScanMu.Unlock()
@@ -170,9 +171,9 @@ func discoverNativeSafely(discover func() ([]rgb.NativeController, error)) (devi
 	return discover()
 }
 
-// rgbLoop performs read-only native hardware discovery. It never sends a
-// feature report or changes lighting; output remains disabled until the
-// controller protocol has been verified. Failures are isolated from LCD
+// rgbLoop performs periodic HID discovery. When native sync is enabled, it
+// also requests the controller's information/calibration reports if needed.
+// Those queries do not change lighting; LED output remains in its own worker. Failures are isolated from LCD
 // playback and logged only when the error changes.
 func (e *Engine) rgbLoop() {
 	ticker := time.NewTicker(5 * time.Second)
