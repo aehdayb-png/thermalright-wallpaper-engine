@@ -219,11 +219,18 @@ func (l *Library) makeThumb(it *Item) error {
 		}
 		defer f.Close()
 		if it.Kind == "gif" {
-			g, err := gif.DecodeAll(f)
-			if err != nil || len(g.Image) == 0 {
-				return fmt.Errorf("not a valid GIF: %v", err)
+			if _, err := inspectGIF(f); err != nil {
+				return fmt.Errorf("GIF rejected by resource limits: %w", err)
 			}
-			im = g.Image[0]
+			if _, err := f.Seek(0, 0); err != nil {
+				return fmt.Errorf("rewind GIF for thumbnail: %w", err)
+			}
+			// A thumbnail only needs the first image. DecodeAll would allocate
+			// every animation frame before playback has even been requested.
+			im, err = gif.Decode(f)
+			if err != nil {
+				return fmt.Errorf("could not decode GIF thumbnail: %w", err)
+			}
 		} else {
 			im, _, err = image.Decode(f)
 			if err != nil {
