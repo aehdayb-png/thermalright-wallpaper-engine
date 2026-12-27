@@ -18,7 +18,7 @@ nput type="range" data-k="x" min="0" max="1" step="0.005" value="${w.x}"><output
   });
 }
 
-let previewMode='probe', previewStreamTimeout=null;
+let previewMode='probe', previewStreamTimeout=null, nativeScanAttempted=false;
 function setPreviewStatus(label,state='live'){
   const el=$('#previewState');
   el.className='preview-state'+(state?' '+state:'');
@@ -115,6 +115,15 @@ $('#file').onchange=e=>{upload(e.target.files);e.target.value=''};
 
 async function refresh(){
   S=await api('/api/state');
+  if(!nativeScanAttempted&&!S.status?.nativeRGBActive){
+    nativeScanAttempted=true;
+    try{
+      await api('/api/rgb/scan',{});
+      S=await api('/api/state');
+    }catch(e){
+      if(S.status)S.status.nativeRGBLastError=e.message;
+    }
+  }
   if(!painters.length)setup();
   paint();
   if(!previewPaused&&!$('#prev').getAttribute('src'))connectPreview();
