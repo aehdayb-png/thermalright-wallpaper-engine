@@ -179,7 +179,7 @@ func TestOKLabRoundTripsPrimaryAndRepresentativeColors(t *testing.T) {
 	}
 }
 
-func TestPaletteSamplerReturnsNoColorForAllNearBlackSamples(t *testing.T) {
+func TestPaletteSamplerReturnsStableBlackForAllNearBlackSamples(t *testing.T) {
 	im := image.NewRGBA(image.Rect(0, 0, 320, 180))
 	for i := 0; i < len(im.Pix); i += 4 {
 		im.Pix[i+3] = 255
