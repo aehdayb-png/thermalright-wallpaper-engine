@@ -285,3 +285,20 @@ func TestUpdateDoesNotPublishWhenPersistenceFails(t *testing.T) {
 		t.Fatalf("failed update changed in-memory config: before=%+v after=%+v", before, after)
 	}
 }
+
+
+func TestUpdatePreservesExplicitEmptyWidgets(t *testing.T) {
+	store, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Update(func(c *Config) {
+		c.Widgets = []Widget{}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got := store.Get().Widgets
+	if got == nil || len(got) != 0 {
+		t.Fatalf("explicitly empty widgets were replaced: %#v", got)
+	}
+}
