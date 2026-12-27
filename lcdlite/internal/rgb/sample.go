@@ -5,6 +5,7 @@ import (
 	"errors"
 	"image"
 	"image/jpeg"
+	"math"
 )
 
 // SampleJPEG returns the most common coarse RGB color in a JPEG frame.
@@ -22,8 +23,8 @@ func SampleJPEG(data []byte) (uint8, uint8, uint8, error) {
 	}
 	const cols, rows = 32, 18
 	type bucket struct {
-		count int
-		r, g, b int
+		count    int
+		r, g, b  int
 	}
 	hist := make(map[uint16]*bucket, 128)
 	for gy := 0; gy < rows; gy++ {
@@ -34,8 +35,14 @@ func SampleJPEG(data []byte) (uint8, uint8, uint8, error) {
 			r, g, b := int(r16>>8), int(g16>>8), int(b16>>8)
 			key := uint16((r>>3)<<10 | (g>>3)<<5 | (b>>3))
 			v := hist[key]
-			if v == nil { v = &bucket{}; hist[key] = v }
-			v.count++; v.r += r; v.g += g; v.b += b
+			if v == nil {
+				v = &bucket{}
+				hist[key] = v
+			}
+			v.count++
+			v.r += r
+			v.g += g
+			v.b += b
 		}
 	}
 	var best *bucket
@@ -47,27 +54,41 @@ func SampleJPEG(data []byte) (uint8, uint8, uint8, error) {
 			best, bestKey = v, key
 		}
 	}
-	if best == nil { return 0,0,0,errors.New("empty JPEG frame") }
+	if best == nil {
+		return 0, 0, 0, errors.New("empty JPEG frame")
+	}
 	n := best.count
-	return uint8(best.r/n), uint8(best.g/n), uint8(best.b/n), nil
+	return uint8(best.r / n), uint8(best.g / n), uint8(best.b / n), nil
 }
 
-
-// PaletteSampler accumulates a small spatial sample from representative
-// wallpaper frames. It produces one stable color grade for the whole animation,
-// rather than following every frame while the GIF plays.
+// PaletteSampler estimates the wallpaper's overall color grade from a set of
+// representative frames. It groups colors in perceptual OKLab a/b space,
+// independent of lightness, then averages the winning hue family. This keeps
+// broad shade variations together while preventing a single RGB cube bucket
+// from deciding the whole lighting color.
 type PaletteSampler struct {
 	buckets map[uint16]*paletteBucket
 }
 
 type paletteBucket struct {
-	count int
-	r, g, b int
+	count    int
+	l, a, b  float64
 }
 
-// Add samples a 32x18 grid from an image and adds it to the overall palette.
-// Four-bit RGB buckets group nearby shades so small frame-to-frame changes do
-// not make the selected color jump between nearly identical colors.
+const (
+	// Very dark pixels contribute little visible color to ambient lighting and
+	// otherwise often dominate cinematic scenes with large black backgrounds.
+	minPaletteLightness = 0.12
+
+	// A 0.05 OKLab chroma-plane bin groups nearby perceptual hues while keeping
+	// clearly different color families separate.
+	paletteChromaBinScale = 20.0
+)
+
+// Add samples a 32x18 grid from an already fitted wallpaper frame. Samples
+// should be added in proportion to frame display duration across the GIF.
+// Near-black pixels are ignored; neutral colors remain eligible and can win
+// when the overall wallpaper is genuinely gray, white, or monochrome.
 func (s *PaletteSampler) Add(im image.Image) {
 	if s == nil || im == nil {
 		return
@@ -80,29 +101,50 @@ func (s *PaletteSampler) Add(im image.Image) {
 	if s.buckets == nil {
 		s.buckets = make(map[uint16]*paletteBucket, 256)
 	}
+
 	const cols, rows = 32, 18
 	for gy := 0; gy < rows; gy++ {
 		y := bounds.Min.Y + (gy*2+1)*h/(rows*2)
 		for gx := 0; gx < cols; gx++ {
 			x := bounds.Min.X + (gx*2+1)*w/(cols*2)
 			r16, g16, b16, _ := im.At(x, y).RGBA()
-			r, g, b := int(r16>>8), int(g16>>8), int(b16>>8)
-			key := uint16((r>>4)<<8 | (g>>4)<<4 | (b>>4))
+			r, g, b := float64(r16)/65535, float64(g16)/65535, float64(b16)/65535
+			lab := srgbToOKLab(r, g, b)
+			if lab[0] < minPaletteLightness {
+				continue
+			}
+
+			// Quantize only the perceptual chroma axes. Light and dark shades
+			// of the same color family therefore reinforce the same bucket.
+			ai := int(math.Round(lab[1]*paletteChromaBinScale)) + 128
+			bi := int(math.Round(lab[2]*paletteChromaBinScale)) + 128
+			if ai < 0 {
+				ai = 0
+			} else if ai > 255 {
+				ai = 255
+			}
+			if bi < 0 {
+				bi = 0
+			} else if bi > 255 {
+				bi = 255
+			}
+			key := uint16(ai)<<8 | uint16(bi)
 			bucket := s.buckets[key]
 			if bucket == nil {
 				bucket = &paletteBucket{}
 				s.buckets[key] = bucket
 			}
 			bucket.count++
-			bucket.r += r
-			bucket.g += g
-			bucket.b += b
+			bucket.l += lab[0]
+			bucket.a += lab[1]
+			bucket.b += lab[2]
 		}
 	}
 }
 
-// Color returns the average color of the most common coarse palette bucket.
-// Ties are broken by key so the result is stable across runs.
+// Color returns the average color of the most common perceptual color family.
+// Ties are broken by key, making the result stable across runs. The returned
+// RGB value is converted from OKLab back to sRGB for the hardware controller.
 func (s *PaletteSampler) Color() ([3]uint8, bool) {
 	var out [3]uint8
 	if s == nil || len(s.buckets) == 0 {
@@ -119,8 +161,52 @@ func (s *PaletteSampler) Color() ([3]uint8, bool) {
 	if best == nil || best.count == 0 {
 		return out, false
 	}
-	out[0] = uint8(best.r / best.count)
-	out[1] = uint8(best.g / best.count)
-	out[2] = uint8(best.b / best.count)
-	return out, true
+	n := float64(best.count)
+	return oklabToSRGB([3]float64{best.l / n, best.a / n, best.b / n}), true
+}
+
+// srgbToOKLab converts gamma-encoded sRGB values (0..1) to perceptual OKLab.
+func srgbToOKLab(r, g, b float64) [3]float64 {
+	toLinear := func(v float64) float64 {
+		if v <= 0.04045 {
+			return v / 12.92
+		}
+		return math.Pow((v+0.055)/1.055, 2.4)
+	}
+	r, g, b = toLinear(r), toLinear(g), toLinear(b)
+	l := math.Cbrt(0.4122214708*r + 0.5363325363*g + 0.0514459929*b)
+	m := math.Cbrt(0.2119034982*r + 0.6806995451*g + 0.1073969566*b)
+	s := math.Cbrt(0.0883024619*r + 0.2817188376*g + 0.6299787005*b)
+	return [3]float64{
+		0.2104542553*l + 0.7936177850*m - 0.0040720468*s,
+		1.9779984951*l - 2.4285922050*m + 0.4505937099*s,
+		0.0259040371*l + 0.7827717662*m - 0.8086757660*s,
+	}
+}
+
+// oklabToSRGB converts perceptual OKLab back to gamma-encoded sRGB, clipping
+// only at the final display gamut boundary.
+func oklabToSRGB(lab [3]float64) [3]uint8 {
+	l := lab[0] + 0.3963377774*lab[1] + 0.2158037573*lab[2]
+	m := lab[0] - 0.1055613458*lab[1] - 0.0638541728*lab[2]
+	s := lab[0] - 0.0894841775*lab[1] - 1.2914855480*lab[2]
+	l, m, s = l*l*l, m*m*m, s*s*s
+	r := 4.0767416621*l - 3.3077115913*m + 0.2309699292*s
+	g := -1.2684380046*l + 2.6097574011*m - 0.3413193965*s
+	b := -0.0041960863*l - 0.7034186147*m + 1.7076147010*s
+
+	toSRGB8 := func(v float64) uint8 {
+		if v < 0 {
+			v = 0
+		} else if v > 1 {
+			v = 1
+		}
+		if v <= 0.0031308 {
+			v *= 12.92
+		} else {
+			v = 1.055*math.Pow(v, 1.0/2.4) - 0.055
+		}
+		return uint8(math.Round(v * 255))
+	}
+	return [3]uint8{toSRGB8(r), toSRGB8(g), toSRGB8(b)}
 }
