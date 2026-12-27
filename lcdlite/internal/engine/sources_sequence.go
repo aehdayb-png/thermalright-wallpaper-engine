@@ -183,7 +183,7 @@ func buildGIF(ctx context.Context, p Params) (Source, error) {
 	lw, lh := p.logical()
 	canvas := image.NewRGBA(image.Rect(0, 0, cw, ch))
 	draw.Draw(canvas, canvas.Bounds(), image.NewUniform(color.Black), image.Point{}, draw.Src)
-	paletteFrames := gifPaletteFrameMask(g.Delay, len(g.Image), 8)
+	paletteFrameWeights := gifPaletteFrameWeights(g.Delay, len(g.Image), 8)
 	palette := &rgb.PaletteSampler{}
 	sw, err := newSeqWriter(p.CacheDir, key, p.W, p.H)
 	if err != nil {
@@ -211,7 +211,7 @@ func buildGIF(ctx context.Context, p Params) (Source, error) {
 			}
 		}
 		base := img.Compose(snap, lw, lh, p.Fit)
-		if paletteFrames[i] {
+		for sample := 0; sample < paletteFrameWeights[i]; sample++ {
 			palette.Add(base)
 		}
 		jpg, err := finalize(base, p)
@@ -248,10 +248,10 @@ func buildGIF(ctx context.Context, p Params) (Source, error) {
 // gifPaletteFrameMask chooses at most maxSamples frames spread evenly across
 // the animation's playback time. It does not depend on frame rate, so a
 // 20 ms frame and a 2 s frame are represented fairly in the overall palette.
-func gifPaletteFrameMask(delays []int, frameCount, maxSamples int) []bool {
-	selected := make([]bool, frameCount)
+func gifPaletteFrameWeights(delays []int, frameCount, maxSamples int) []int {
+	weights := make([]int, frameCount)
 	if frameCount <= 0 || maxSamples <= 0 {
-		return selected
+		return weights
 	}
 	sampleCount := frameCount
 	if sampleCount > maxSamples {
@@ -268,22 +268,25 @@ func gifPaletteFrameMask(delays []int, frameCount, maxSamples int) []bool {
 		total += durations[i]
 	}
 	if total <= 0 {
-		for i := 0; i < sampleCount; i++ {
-			selected[i*(frameCount-1)/max(sampleCount-1, 1)] = true
+		for sample := 0; sample < sampleCount; sample++ {
+			index := sample * (frameCount - 1) / max(sampleCount-1, 1)
+			weights[index]++
 		}
-		return selected
+		return weights
 	}
 
 	frameIndex := 0
 	var frameStart time.Duration
 	for sample := 0; sample < sampleCount; sample++ {
 		// Sample the middle of each equal-duration slice of the full loop.
+		// Repeated hits are retained as weights, so a long-lived frame
+		// contributes in proportion to how much of the GIF runtime it occupies.
 		target := total * time.Duration(2*sample+1) / time.Duration(2*sampleCount)
 		for frameIndex < frameCount-1 && target >= frameStart+durations[frameIndex] {
 			frameStart += durations[frameIndex]
 			frameIndex++
 		}
-		selected[frameIndex] = true
+		weights[frameIndex]++
 	}
-	return selected
+	return weights
 }
