@@ -31,7 +31,8 @@ The tested panel displayed correctly with engine rotation set to 180°. The app 
 - Wallpaper library search and rename controls.
 - GIF color grading is sampled from up to eight representative frames when the animation is built, weighted by display duration, then cached as one stable palette. Samples are grouped in perceptual OKLab hue families, near-black pixels are ignored, and the winning family is averaged for the LED color. RGB lighting does not decode or follow every playing GIF frame.
 - Opt-in wallpaper color sync for all controller-calibrated GIGABYTE IT5711 5V ARGB outputs. The controller is checked automatically while sync is enabled or interrupted-session recovery is pending; no connector selection or physical LED counting is required.
-- Configuration updates are committed in memory only after the atomic settings-file write succeeds; wallpaper selection, deletion, upload auto-selection and playlist rotation report persistence failures.\n- Persists the original IT5711 LED-count baseline before output and attempts recovery after an interrupted session, app restart, or controller reconnection.
+- Configuration updates are committed in memory only after the atomic settings-file write succeeds; wallpaper selection, deletion, upload auto-selection and playlist rotation report persistence failures.
+- Persists the original IT5711 LED-count baseline before output and attempts recovery after an interrupted session, app restart, or controller reconnection.
 - Sends controller mode/count setup once per session; later wallpaper color updates send color packets only.
 - Blocks all new color writes until an outstanding controller restore has succeeded.
 
