@@ -770,6 +770,21 @@ func (e *Engine) buildAndSwap(ctx context.Context, p Params, sig string) {
 	if old != nil {
 		old.Close()
 	}
+	if paletteSource, ok := src.(interface {
+		PaletteColor() ([3]uint8, bool)
+	}); ok {
+		if palette, valid := paletteSource.PaletteColor(); valid {
+			settings := e.Cfg.GetRGB()
+			if settings.Enabled || settings.NativeEnabled {
+				e.mu.Lock()
+				e.st.RGBColor = rgb.ColorHex(palette)
+				e.st.RGBSampling = false
+				e.st.RGBPalette = true
+				e.st.RGBLastError = ""
+				e.mu.Unlock()
+			}
+		}
+	}
 	e.wakeSender()
 }
 
