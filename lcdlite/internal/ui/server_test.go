@@ -273,3 +273,38 @@ func TestUploadReportsFailureToPersistAutoSelectedWallpaper(t *testing.T) {
 		t.Fatal("successfully uploaded wallpaper disappeared after active selection save failed")
 	}
 }
+
+
+func TestDeleteRestoresConfigWhenLibraryMetadataCannotBeSaved(t *testing.T) {
+	s, cfg, lib, dir := testServerWithDir(t)
+	first := pngUpload(t, lib, "first")
+	second := pngUpload(t, lib, "second")
+	if err := cfg.Update(func(c *config.Config) {
+		c.Active = first.ID
+		c.Playlist.IDs = []string{first.ID, second.ID}
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	metadata := filepath.Join(dir, "library", "library.json")
+	if err := os.Remove(metadata); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(metadata, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	body, _ := json.Marshal(map[string]string{"id": first.ID})
+	w := serveAuthed(s, http.MethodPost, "/api/delete", body)
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("delete response status=%d body=%s", w.Code, w.Body)
+	}
+	if _, found := lib.Get(first.ID); !found {
+		t.Fatal("library item was removed despite failed library metadata save")
+	}
+	got := cfg.Get()
+	if got.Active != first.ID || len(got.Playlist.IDs) != 2 ||
+		got.Playlist.IDs[0] != first.ID || got.Playlist.IDs[1] != second.ID {
+		t.Fatalf("configuration was not rolled back after delete failure: active=%q playlist=%v", got.Active, got.Playlist.IDs)
+	}
+}
