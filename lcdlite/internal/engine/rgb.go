@@ -120,6 +120,43 @@ func setNativeRGBState(e *Engine, devices []rgb.NativeController, err error) {
 	}
 }
 
+// setNativeRGBDiscoveryState refreshes the periodic device list while keeping
+// a successful read-only controller probe when the same HID device remains
+// present. The probe contains the per-output color calibration required by
+// the writer; dropping it on every discovery poll would interrupt sync.
+func setNativeRGBDiscoveryState(e *Engine, devices []rgb.NativeController, err error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	same := len(devices) == len(e.st.NativeRGBDevices)
+	if same {
+		for i := range devices {
+			a, b := devices[i], e.st.NativeRGBDevices[i]
+			if a.VID != b.VID || a.PID != b.PID || a.UsagePage != b.UsagePage ||
+				a.Usage != b.Usage || a.FeatureReportBytes != b.FeatureReportBytes {
+				same = false
+				break
+			}
+		}
+	}
+	e.st.NativeRGBScanned = true
+	e.st.NativeRGBDevices = devices
+	if err != nil {
+		e.st.NativeRGBInfo = nil
+		e.st.NativeRGBLastError = err.Error()
+		return
+	}
+	if !same {
+		e.st.NativeRGBInfo = nil
+		e.st.NativeRGBRecovered = false
+		e.st.NativeRGBLastError = ""
+	}
+	if len(devices) == 0 {
+		e.st.NativeRGBInfo = nil
+		e.st.NativeRGBLastError = "No supported Gigabyte IT5711 controller was found."
+	}
+}
+
 // discoverNativeSafely isolates optional HID discovery from the LCD engine.
 // Windows HID enumeration uses low-level system APIs; a panic there must not
 // terminate the entire process (Go exits with code 2 for an unrecovered panic).
@@ -143,7 +180,7 @@ func (e *Engine) rgbLoop() {
 	lastError := ""
 	for {
 		devices, err := discoverNativeSafely(rgb.DiscoverNative)
-		setNativeRGBState(e, devices, err)
+		setNativeRGBDiscoveryState(e, devices, err)
 		if err != nil {
 			if err.Error() != lastError {
 				Logf("native RGB discovery: %v", err)
