@@ -146,7 +146,7 @@ function renderRGB(){
   const syncEnabled=!!S.config.rgb.nativeEnabled;
   $('#nativeOutputPill').textContent=st.nativeRGBOutputError?'Needs attention':(outputActive?'Syncing':(syncEnabled?'Starting':'Off'));
   $('#nativeOutputDetail').textContent=st.nativeRGBOutputError||
-    (outputActive?'Sending the current wallpaper color to all supported 5V ARGB outputs.':
+    (outputActive?'Sending the current wallpaper color to every calibrated 5V ARGB output.':
     (syncEnabled?'Sync is enabled. Waiting for the first wallpaper color update.':'Lighting sync is off. Your LCD wallpaper continues to work normally.'));
   $('#nativeOutputUpdated').textContent=st.nativeRGBLastUpdate?'Last hardware update: '+new Date(st.nativeRGBLastUpdate).toLocaleTimeString():'No hardware color has been sent.';
   outputCard.className='rotation-card '+(st.nativeRGBOutputError?'rgb-status-error':(outputActive?'rgb-status-live':'rgb-status-off'));
